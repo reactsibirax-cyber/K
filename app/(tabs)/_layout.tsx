@@ -2,19 +2,69 @@ import { Tabs } from 'expo-router';
 import { Clapperboard, Compass, House, Plus, UserRound } from 'lucide-react-native';
 import React from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
-import { colors, layout, typography } from '@/src/theme/tokens';
-export default function TabLayout() {
-  return <Tabs screenOptions={{ headerShown: false, tabBarShowLabel: false, tabBarActiveTintColor: '#C084FC', tabBarInactiveTintColor: '#D4D4D8', tabBarStyle: { backgroundColor: 'rgba(12,12,15,0.98)', borderTopColor: 'rgba(255,255,255,0.12)', borderTopWidth: 1, height: Platform.OS === 'ios' ? 82 : layout.tabBarHeight + 4, paddingTop: 9, paddingBottom: Platform.OS === 'ios' ? 24 : 8 }, tabBarIconStyle: { marginTop: 4 }, tabBarLabelStyle: { fontSize: typography.fontSize.xs, fontWeight: typography.fontWeight.semibold } }}>
-    <Tabs.Screen name="index" options={{ title: 'Início', tabBarIcon: ({color,size,focused}) => <House size={size + (focused ? 1 : 0)} color={color} strokeWidth={focused ? 2.2 : 1.6} /> }} />
-    <Tabs.Screen name="explore" options={{ title: 'Explorar', tabBarIcon: ({color,size}) => <Compass size={size} color={color} strokeWidth={1.6} /> }} />
-    <Tabs.Screen name="create" options={{ title: 'Criar', tabBarIcon: () => <View style={styles.createButton}><Plus size={24} color={colors.white} strokeWidth={2.3} /></View> }} />
-    <Tabs.Screen name="clips" options={{ title: 'K Vídeos', tabBarIcon: ({color,size,focused}) => <Clapperboard size={size + (focused ? 1 : 0)} color={color} strokeWidth={focused ? 2.2 : 1.6} /> }} />
-    <Tabs.Screen name="profile" options={{ title: 'Perfil', tabBarIcon: ({color,size}) => <UserRound size={size} color={color} strokeWidth={1.6} /> }} />
-    <Tabs.Screen name="directs" options={{ href: null }} />
-    <Tabs.Screen name="lives" options={{ href: null }} />
-    <Tabs.Screen name="two" options={{ href: null }} />
-    <Tabs.Screen name="clips-create" options={{ href: null }} />
-  </Tabs>;
+import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
+import Svg, { Polygon } from 'react-native-svg';
+import { colors, glow, layout, motion } from '@/src/theme/tokens';
+
+/** Ícone da aba com um ponto roxo que aparece na aba ativa. */
+function TabIcon({ focused, children }: { focused: boolean; children: React.ReactNode }) {
+  const dot = useAnimatedStyle(() => ({
+    opacity: withTiming(focused ? 1 : 0, { duration: motion.fast }),
+    transform: [{ scale: withTiming(focused ? 1 : 0.4, { duration: motion.fast }) }],
+  }));
+  return (
+    <View style={styles.iconWrap}>
+      {children}
+      <Animated.View style={[styles.dot, dot]} />
+    </View>
+  );
 }
 
-const styles = StyleSheet.create({ createButton: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#8B25E8', alignItems: 'center', justifyContent: 'center', marginTop: -11, shadowColor: '#A020F0', shadowOpacity: 0.36, shadowRadius: 10, shadowOffset: { width: 0, height: 2 }, elevation: 6 } });
+/** Botão central de criar: hexágono roxo com brilho. */
+function CreateHex() {
+  return (
+    <View style={styles.createWrap}>
+      <Svg width={46} height={46} viewBox="0 0 46 46" style={StyleSheet.absoluteFill}>
+        <Polygon points="23,2 41,12.5 41,33.5 23,44 5,33.5 5,12.5" fill={colors.accent} />
+      </Svg>
+      <Plus size={22} color={colors.white} strokeWidth={2.4} />
+    </View>
+  );
+}
+
+export default function TabLayout() {
+  return (
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        tabBarShowLabel: false,
+        tabBarActiveTintColor: colors.white,
+        tabBarInactiveTintColor: colors.textSecondary,
+        tabBarStyle: {
+          backgroundColor: colors.background,
+          borderTopColor: colors.borderSubtle,
+          borderTopWidth: 1,
+          height: Platform.OS === 'ios' ? 82 : layout.tabBarHeight + 4,
+          paddingTop: 8,
+          paddingBottom: Platform.OS === 'ios' ? 24 : 8,
+        },
+      }}
+    >
+      <Tabs.Screen name="index" options={{ title: 'Início', tabBarIcon: ({ color, size, focused }) => <TabIcon focused={focused}><House size={size} color={color} strokeWidth={focused ? 2.2 : 1.6} /></TabIcon> }} />
+      <Tabs.Screen name="explore" options={{ title: 'Explorar', tabBarIcon: ({ color, size, focused }) => <TabIcon focused={focused}><Compass size={size} color={color} strokeWidth={focused ? 2.2 : 1.6} /></TabIcon> }} />
+      <Tabs.Screen name="create" options={{ title: 'Criar', tabBarIcon: () => <CreateHex /> }} />
+      <Tabs.Screen name="clips" options={{ title: 'K Vídeos', tabBarIcon: ({ color, size, focused }) => <TabIcon focused={focused}><Clapperboard size={size} color={color} strokeWidth={focused ? 2.2 : 1.6} /></TabIcon> }} />
+      <Tabs.Screen name="profile" options={{ title: 'Perfil', tabBarIcon: ({ color, size, focused }) => <TabIcon focused={focused}><UserRound size={size} color={color} strokeWidth={focused ? 2.2 : 1.6} /></TabIcon> }} />
+      <Tabs.Screen name="directs" options={{ href: null }} />
+      <Tabs.Screen name="lives" options={{ href: null }} />
+      <Tabs.Screen name="two" options={{ href: null }} />
+      <Tabs.Screen name="clips-create" options={{ href: null }} />
+    </Tabs>
+  );
+}
+
+const styles = StyleSheet.create({
+  iconWrap: { alignItems: 'center', justifyContent: 'center', height: 32, width: 40 },
+  dot: { position: 'absolute', bottom: -8, width: 4, height: 4, borderRadius: 2, backgroundColor: colors.accent },
+  createWrap: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', marginTop: -10, ...glow },
+});

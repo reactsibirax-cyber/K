@@ -1,3 +1,4 @@
+import { LikeBurst } from '@/src/components/LikeBurst';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -76,6 +77,7 @@ export default function StoryViewerScreen() {
   const [loading, setLoading] = useState(true);
   const [isPaused, setIsPaused] = useState(false);
   const [storyLiked, setStoryLiked] = useState(false);
+  const [likeBurst, setLikeBurst] = useState(0);
   const [storyLikesCount, setStoryLikesCount] = useState(0);
   const [storyViewsCount, setStoryViewsCount] = useState(0);
   const [storyViewers, setStoryViewers] = useState<Profile[]>([]);
@@ -180,6 +182,7 @@ export default function StoryViewerScreen() {
     try {
       const result = await socialService.toggleStoryLike(currentStory.id);
       setStoryLiked(result.liked);
+      if (result.liked) setLikeBurst((count) => count + 1);
       setStoryLikesCount(result.likesCount);
       setStoryActionError(null);
     } catch (error) {
@@ -507,7 +510,8 @@ export default function StoryViewerScreen() {
         ) : (
           <View style={styles.replyRow}>
             <Pressable onPress={() => void toggleStoryLike()} style={styles.likeButton} accessibilityRole="button" accessibilityLabel={storyLiked ? 'Remover curtida' : 'Curtir story'}>
-              <Heart size={23} color={storyLiked ? '#ff4d7d' : colors.white} fill={storyLiked ? '#ff4d7d' : 'transparent'} />
+              <Heart size={23} color={storyLiked ? colors.accentBright : colors.white} fill={storyLiked ? colors.accentBright : 'transparent'} />
+              <LikeBurst burst={likeBurst} />
               {storyLikesCount > 0 ? <Text style={styles.engagementCount}>{storyLikesCount}</Text> : null}
             </Pressable>
             <TextInput

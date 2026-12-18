@@ -1,3 +1,4 @@
+import { GradientFill } from '@/src/components/GradientFill';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -368,6 +369,7 @@ export default function ChatScreen() {
                         isMine ? styles.bubbleMine : styles.bubbleTheirs,
                       ]}
                     >
+                      {isMine ? <GradientFill colors={colors.bubbleOut} /> : null}
                       {Boolean(item.media_url) &&
                         (item.media_type === 'video' ? (
                           <ChatVideoBubble uri={item.media_url!} />
@@ -609,11 +611,12 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   bubbleMine: {
+    overflow: 'hidden',
     backgroundColor: colors.accent,
     borderBottomRightRadius: radius.xs,
   },
   bubbleTheirs: {
-    backgroundColor: colors.surfaceElevated,
+    backgroundColor: colors.bubbleIn,
     borderWidth: 1,
     borderColor: colors.border,
     borderBottomLeftRadius: radius.xs,

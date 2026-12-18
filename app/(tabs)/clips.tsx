@@ -234,7 +234,7 @@ export default function ClipsScreen() {
 
             <View style={styles.actionRail}>
               <Pressable style={styles.action} onPress={() => void like(item.id)} accessibilityRole="button" accessibilityLabel={item.liked_by_me ? 'Remover curtida' : 'Curtir vídeo'}>
-                <Heart size={27} color={item.liked_by_me ? '#D946EF' : colors.white} fill={item.liked_by_me ? '#D946EF' : 'transparent'} strokeWidth={1.8} />
+                <Heart size={27} color={item.liked_by_me ? colors.accentBright : colors.white} fill={item.liked_by_me ? colors.accentBright : 'transparent'} strokeWidth={1.8} />
                 <Text style={styles.actionCount}>{formatCount(item.likes_count)}</Text>
               </Pressable>
               <Pressable style={styles.action} onPress={() => setCommentsPostId(item.id)} accessibilityRole="button" accessibilityLabel="Comentar vídeo">
@@ -342,7 +342,7 @@ const styles = StyleSheet.create({
   creatorText: { flex: 1, minWidth: 0 },
   creatorName: { color: colors.white, fontSize: typography.fontSize.md, fontWeight: typography.fontWeight.bold },
   creatorSub: { color: 'rgba(255,255,255,0.78)', fontSize: typography.fontSize.xs, marginTop: 2 },
-  followButton: { minHeight: 34, paddingHorizontal: spacing.md, justifyContent: 'center', borderRadius: radius.full, borderWidth: 1, borderColor: 'rgba(255,255,255,0.72)', backgroundColor: 'rgba(8,8,10,0.16)' },
+  followButton: { minHeight: 34, paddingHorizontal: spacing.md, justifyContent: 'center', borderRadius: radius.full, borderWidth: 1, borderColor: 'rgba(255,255,255,0.72)', backgroundColor: 'rgba(0,0,0,0.24)' },
   followText: { color: colors.white, fontSize: typography.fontSize.xs, fontWeight: typography.fontWeight.bold },
   captionBlock: { marginRight: 70, gap: spacing.sm },
   caption: { color: colors.white, fontSize: typography.fontSize.md, lineHeight: typography.lineHeight.md, textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 3 },

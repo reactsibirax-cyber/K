@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
-import { colors, layout, typography } from '@/src/theme/tokens';
+import { colors, glow, layout, typography } from '@/src/theme/tokens';
 
 export type AvatarRing = 'none' | 'normal' | 'gradient' | 'close_friends';
 
@@ -36,7 +36,7 @@ export function Avatar({
 
   const ringStroke = ring === 'none'
     ? 0
-    : ring === 'gradient'
+    : ring === 'gradient' || ring === 'normal'
       ? Math.max(2, Math.round(size * 0.055))
       : Math.max(2, Math.round(size * 0.03));
   const ringGap = ring === 'none' ? 0 : Math.max(2, Math.round(size * 0.035));
@@ -53,9 +53,11 @@ export function Avatar({
           height: outerSize,
           borderRadius: outerSize / 2,
         },
+        ring === 'gradient' || ring === 'normal' ? glow : null,
+        ring === 'close_friends' ? { ...glow, shadowColor: colors.closeFriends } : null,
       ]}
     >
-      {ring === 'gradient' ? (
+      {ring === 'gradient' || ring === 'normal' ? (
         <Svg width={outerSize} height={outerSize} style={StyleSheet.absoluteFill}>
           <Defs>
             <LinearGradient id="avatarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -79,7 +81,7 @@ export function Avatar({
             {
               borderRadius: outerSize / 2,
               borderWidth: ringStroke,
-              borderColor: ring === 'close_friends' ? colors.accent : colors.white,
+              borderColor: colors.closeFriends,
             },
           ]}
         />

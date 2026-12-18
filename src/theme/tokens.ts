@@ -5,14 +5,14 @@
 
 export const colors = {
   // Fundos e superfícies
-  background: '#09090B',
-  surface: '#121216',
-  surfaceElevated: '#1A1A22',
-  surfaceOverlay: 'rgba(9, 9, 11, 0.85)',
+  background: '#000000',
+  surface: '#0B0B10',
+  surfaceElevated: '#16161D',
+  surfaceOverlay: 'rgba(0, 0, 0, 0.85)',
 
   // Bordas e divisores
-  border: '#27272F',
-  borderSubtle: '#1E1E26',
+  border: '#26262F',
+  borderSubtle: '#17171E',
 
   // Tipografia
   textPrimary: '#FAFAFA',
@@ -21,16 +21,20 @@ export const colors = {
   textInverse: '#09090B',
 
   // Identidade K (Acento & Gradiente)
-  accent: '#8B5CF6',
+  accent: '#8B25E8',
   accentPink: '#EC4899',
-  accentSoft: 'rgba(139, 92, 246, 0.16)',
-  gradientK: ['#8B5CF6', '#EC4899'] as const,
+  accentSoft: 'rgba(139, 37, 232, 0.18)',
+  accentBright: '#B15CFF',
+  accentGlow: '#A020F0',
+  bubbleOut: ['#8B25E8', '#6D1FD1'] as const,
+  bubbleIn: '#262629',
+  gradientK: ['#B15CFF', '#7A1FE0'] as const,
 
   // Semânticas exclusivas da rede
   closeFriends: '#22C55E',
   closeFriendsSoft: 'rgba(34, 197, 94, 0.16)',
   live: '#EF4444',
-  like: '#EF4444',
+  like: '#A855F7',
   danger: '#EF4444',
   dangerSoft: 'rgba(239, 68, 68, 0.16)',
   warning: '#F59E0B',
@@ -90,6 +94,22 @@ export const typography = {
   },
 } as const;
 
+/** Brilho roxo da identidade K: usado só em pontos de destaque (anel de story, botão principal, curtir). */
+export const glow = {
+  shadowColor: '#A020F0',
+  shadowOpacity: 0.55,
+  shadowRadius: 10,
+  shadowOffset: { width: 0, height: 0 },
+  elevation: 8,
+} as const;
+
+/** Durações e curva únicas para toda a animação do app. */
+export const motion = {
+  fast: 140,
+  base: 240,
+  slow: 420,
+} as const;
+
 export const layout = {
   maxContentWidth: 600,
   headerHeight: 56,
@@ -109,6 +129,8 @@ export const theme = {
   radius,
   typography,
   layout,
+  glow,
+  motion,
 } as const;
 
 export type KTheme = typeof theme;

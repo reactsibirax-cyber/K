@@ -1,6 +1,5 @@
 import { useRouter } from 'expo-router';
-import { Image } from 'expo-image';
-import { Bell, Send } from 'lucide-react-native';
+import { Bell, Plus, Search, Send } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -14,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CommentsModal } from '@/src/components/CommentsModal';
+import { KLogo } from '@/src/components/KLogo';
 import { PostCard } from '@/src/components/PostCard';
 import { StoriesBar } from '@/src/components/StoriesBar';
 import { feedService } from '@/src/services/feedService';
@@ -166,28 +166,21 @@ export default function FeedScreen() {
         <View style={[styles.centeredShell, isWideWeb && styles.centeredShellWide]}>
         {/* Header fixo da marca K */}
         <View style={styles.header}>
-          <Image
-            accessibilityLabel="K"
-            source={require('../../assets/images/favicon-k.png')}
-            style={styles.brandMark}
-            contentFit="contain"
-          />
-          <View style={styles.headerActions}>
-            <Pressable
-              onPress={() => router.push('/notifications' as never)}
-              hitSlop={8}
-              style={styles.headerIconBtn}
-              accessibilityLabel="Abrir atividade"
-            >
-              <Bell size={20} color={colors.textPrimary} />
+          <View style={styles.headerLeft}>
+            <KLogo size={34} />
+            <Pressable onPress={() => router.push('/notifications' as never)} hitSlop={8} style={styles.headerIconBtn} accessibilityLabel="Abrir atividade">
+              <Bell size={22} color={colors.textPrimary} strokeWidth={1.8} />
             </Pressable>
-            <Pressable
-              onPress={() => router.push('/(tabs)/directs')}
-              hitSlop={8}
-              style={styles.headerIconBtn}
-              accessibilityLabel="Abrir mensagens diretas"
-            >
-              <Send size={21} color={colors.textPrimary} strokeWidth={1.8} />
+            <Pressable onPress={() => router.push('/(tabs)/directs')} hitSlop={8} style={styles.headerIconBtn} accessibilityLabel="Abrir mensagens diretas">
+              <Send size={22} color={colors.textPrimary} strokeWidth={1.8} />
+            </Pressable>
+          </View>
+          <View style={styles.headerActions}>
+            <Pressable onPress={() => router.push('/(tabs)/create')} hitSlop={8} style={styles.headerIconBtn} accessibilityLabel="Criar publicação">
+              <Plus size={24} color={colors.textPrimary} strokeWidth={1.8} />
+            </Pressable>
+            <Pressable onPress={() => router.push('/(tabs)/explore')} hitSlop={8} style={styles.headerIconBtn} accessibilityLabel="Buscar">
+              <Search size={22} color={colors.textPrimary} strokeWidth={1.8} />
             </Pressable>
           </View>
         </View>
@@ -281,14 +274,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
+    borderBottomColor: colors.borderSubtle,
     backgroundColor: colors.background,
   },
-  brandMark: { width: 42, height: 42 },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.lg,
+    gap: spacing.sm,
   },
   headerIconBtn: {
     width: 38,

@@ -48,7 +48,13 @@ export interface UploadMediaParams {
   bucket?: 'avatars' | 'media' | 'stories' | 'stories-private' | 'verification-documents';
   mediaType?: MediaType;
   fileName?: string;
+  /** Progresso do envio, de 0 a 100 (só para arquivos grandes). */
+  onProgress?: (percent: number) => void;
 }
+
+/** Limite do app para vídeos. O limite real também depende do plano/projeto Supabase. */
+export const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
+const SMALL_UPLOAD_BYTES = 6 * 1024 * 1024;
 
 function guessContentType(uri: string, mediaType: MediaType): string {
   const lower = uri.toLowerCase();
@@ -388,6 +394,7 @@ export const feedService = {
     bucket = 'media',
     mediaType = 'image',
     fileName,
+    onProgress,
   }: UploadMediaParams): Promise<string> {
     const cleanUri = uri.trim();
     if (!cleanUri) {
@@ -411,7 +418,21 @@ export const feedService = {
     if (Platform.OS === 'web') {
       const blob = await response.blob();
       fileBody = blob;
+      if (mediaType === 'video' && blob.size > MAX_VIDEO_BYTES) {
+        throw new Error('Este vídeo é maior que 500 MB. Escolha um vídeo menor ou comprima antes de enviar.');
+      }
       detectedMimeType = blob.type || undefined;
+    } else if (mediaType === 'video') {
+      // Vídeos grandes não podem ser carregados inteiros na memória do celular:
+      // mantemos o Blob e enviamos em partes. Só os pequenos viram ArrayBuffer.
+      const blob = await response.blob();
+      if (blob.size > MAX_VIDEO_BYTES) {
+        throw new Error('Este vídeo é maior que 500 MB. Escolha um vídeo menor ou comprima antes de enviar.');
+      }
+      detectedMimeType = blob.type || undefined;
+      fileBody = blob.size > SMALL_UPLOAD_BYTES
+        ? blob
+        : await (await fetch(cleanUri)).arrayBuffer();
     } else if (typeof response.arrayBuffer === 'function') {
       fileBody = await response.arrayBuffer();
     } else {
@@ -426,7 +447,7 @@ export const feedService = {
     const filePath = `${user.id}/${safeName}`;
 
     const upsert = bucket !== 'stories-private' && bucket !== 'verification-documents';
-    const uploadedResumably = await uploadResumableIfSupported({ blob: fileBody, bucket, filePath, contentType, upsert });
+    const uploadedResumably = await uploadResumableIfSupported({ blob: fileBody, bucket, filePath, contentType, upsert, onProgress });
     if (!uploadedResumably) {
       const { error: uploadError } = await supabase.storage
         .from(bucket)

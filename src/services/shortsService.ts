@@ -63,10 +63,10 @@ export const shortsService = {
       .sort((a, b) => b.videosCount - a.videosCount).slice(0, 12);
   },
 
-  async createVideo(uri: string, caption: string): Promise<CreateShortVideoResult> {
+  async createVideo(uri: string, caption: string, onProgress?: (percent: number) => void): Promise<CreateShortVideoResult> {
     if (!uri.trim()) throw new Error('Escolha um vídeo curto.');
     if (!isSupabaseConfigured) throw new Error('A criação de K Clips precisa do Supabase conectado.');
-    const uploaded = await feedService.uploadMedia({ uri, bucket: 'media', mediaType: 'video' });
+    const uploaded = await feedService.uploadMedia({ uri, bucket: 'media', mediaType: 'video', onProgress });
     const post = await feedService.createPost({
       caption: caption.trim() || null,
       postType: 'short_video',

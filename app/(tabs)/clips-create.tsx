@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useVideoPlayer, VideoView } from 'expo-video';
+import { MAX_VIDEO_BYTES } from '@/src/services/feedService';
 import { shortsService } from '@/src/services/shortsService';
 import { colors, layout, radius, spacing, typography } from '@/src/theme/tokens';
 
@@ -18,20 +19,25 @@ export default function CreateClipScreen() {
   const [uri, setUri] = useState<string | null>(null);
   const [caption, setCaption] = useState('');
   const [saving, setSaving] = useState(false);
+  const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const chooseVideo = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) { setError('Permita o acesso à galeria para escolher um vídeo.'); return; }
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'], quality: 0.85 });
-    if (!result.canceled && result.assets[0]) { setUri(result.assets[0].uri); setError(null); }
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'] });
+    if (!result.canceled && result.assets[0]) {
+      const asset = result.assets[0];
+      if (asset.fileSize && asset.fileSize > MAX_VIDEO_BYTES) { setError('Este vídeo é maior que 500 MB. Escolha um menor.'); return; }
+      setUri(asset.uri); setError(null);
+    }
   };
 
   const publish = async () => {
     if (!uri) { setError('Escolha um vídeo antes de publicar.'); return; }
-    setSaving(true); setError(null);
+    setSaving(true); setError(null); setProgress(0);
     try {
-      const result = await shortsService.createVideo(uri, caption);
+      const result = await shortsService.createVideo(uri, caption, setProgress);
       router.replace({
         pathname: '/(tabs)/clips',
         params: result.hashtagsIndexed ? {} : { notice: 'hashtags-pending' },
@@ -54,7 +60,7 @@ export default function CreateClipScreen() {
           <TextInput value={caption} onChangeText={setCaption} maxLength={1200} multiline style={styles.caption} placeholder={'Conte sobre seu vídeo e inclua #hashtags\nEx.: #dança #humor'} placeholderTextColor={colors.textMuted}/>
           <Text style={styles.note}>Hashtags ajudam pessoas a encontrar seu K Clip e entram nos assuntos em alta.</Text>
           {error ? <Text style={styles.error}>{error}</Text> : null}
-          <Pressable onPress={() => void publish()} disabled={saving} style={[styles.publish, saving && { opacity: 0.65 }]}>{saving ? <ActivityIndicator color={colors.white}/> : <Text style={styles.publishText}>Publicar no K Clips</Text>}</Pressable>
+          <Pressable onPress={() => void publish()} disabled={saving} style={[styles.publish, saving && { opacity: 0.65 }]}>{saving ? <View style={styles.progressRow}><ActivityIndicator color={colors.white}/>{progress > 0 && progress < 100 ? <Text style={styles.publishText}>Enviando {progress}%</Text> : null}</View> : <Text style={styles.publishText}>Publicar no K Clips</Text>}</Pressable>
         </ScrollView>
       </View>
     </SafeAreaView>
@@ -81,5 +87,6 @@ const styles = StyleSheet.create({
   note: { color: colors.textMuted, fontSize: typography.fontSize.xs, lineHeight: typography.lineHeight.sm },
   error: { color: colors.danger, textAlign: 'center', fontSize: typography.fontSize.sm },
   publish: { height: 48, borderRadius: radius.md, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', marginTop: spacing.xs },
+  progressRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   publishText: { color: colors.white, fontWeight: typography.fontWeight.bold },
 });

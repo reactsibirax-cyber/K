@@ -31,7 +31,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { feedService } from '@/src/services/feedService';
 import { socialService } from '@/src/services/socialService';
-import { colors, layout, radius, spacing, typography } from '@/src/theme/tokens';
+import { colors, layout, radius, spacing, typography, glow } from '@/src/theme/tokens';
 import { getStoryFilterTint } from '@/src/utils/storyOverlays';
 import { StoryWebCamera, type StoryCaptureMode, type StoryWebCameraHandle } from '@/src/components/StoryWebCamera';
 import { StoryCameraControls } from '@/src/components/StoryCameraControls';
@@ -652,11 +652,11 @@ const styles = StyleSheet.create({
   cameraActions: { flexDirection: 'row', gap: 44, marginBottom: spacing.lg },
   cameraAction: { alignItems: 'center', gap: spacing.sm, minWidth: 72 },
   cameraActionText: { color: colors.textPrimary, fontSize: typography.fontSize.sm, fontWeight: typography.fontWeight.semibold },
-  cameraScreen: { flex: 1, backgroundColor: '#050507' }, cameraPreview: { ...StyleSheet.absoluteFill }, cameraFilterTint: { ...StyleSheet.absoluteFill }, cameraGrid: { ...StyleSheet.absoluteFill }, cameraGridVertical: { position: 'absolute', top: 0, bottom: 0, width: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.65)' }, cameraGridVerticalOne: { left: '33.333%' }, cameraGridVerticalTwo: { left: '66.666%' }, cameraGridHorizontal: { position: 'absolute', left: 0, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.65)' }, cameraGridHorizontalOne: { top: '33.333%' }, cameraGridHorizontalTwo: { top: '66.666%' }, cameraOverlay: { flex: 1, justifyContent: 'space-between' },
+  cameraScreen: { flex: 1, backgroundColor: colors.black }, cameraPreview: { ...StyleSheet.absoluteFill }, cameraFilterTint: { ...StyleSheet.absoluteFill }, cameraGrid: { ...StyleSheet.absoluteFill }, cameraGridVertical: { position: 'absolute', top: 0, bottom: 0, width: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.65)' }, cameraGridVerticalOne: { left: '33.333%' }, cameraGridVerticalTwo: { left: '66.666%' }, cameraGridHorizontal: { position: 'absolute', left: 0, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.65)' }, cameraGridHorizontalOne: { top: '33.333%' }, cameraGridHorizontalTwo: { top: '66.666%' }, cameraOverlay: { flex: 1, justifyContent: 'space-between' },
   cameraTopBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg }, cameraMark: { width: 38, height: 38 },
   cameraTopActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   cameraRoundButton: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(10,10,12,0.55)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)' },
-  cameraRoundButtonActive: { backgroundColor: 'rgba(145,74,255,0.22)', borderColor: colors.accent },
+  cameraRoundButtonActive: { backgroundColor: colors.accentSoft, borderColor: colors.accent },
   cameraBottom: { alignItems: 'center', paddingBottom: spacing.lg, gap: spacing.sm },
   storyTextOverlay: { position: 'absolute', alignItems: 'center' }, storyTextOverlayText: { color: colors.white, backgroundColor: 'rgba(9,9,11,0.62)', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.md, fontSize: typography.fontSize.lg, fontWeight: typography.fontWeight.bold, textAlign: 'center' }, stickerRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }, stickerButton: { width: 42, height: 42, borderRadius: radius.full, backgroundColor: colors.surfaceElevated, alignItems: 'center', justifyContent: 'center' }, stickerText: { fontSize: 22 }, overlayHint: { color: colors.textMuted, fontSize: typography.fontSize.xs, lineHeight: typography.lineHeight.xs },
   inlineInput: { minHeight: 44, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: spacing.md, color: colors.textPrimary, fontSize: typography.fontSize.md }, clearStickersButton: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm }, clearStickersText: { color: colors.textSecondary, fontSize: typography.fontSize.xs }, filterIconButton: { alignSelf: 'flex-start', minWidth: 76, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.md, borderRadius: radius.full, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }, filterIconLabel: { color: colors.textSecondary, fontSize: typography.fontSize.xs, fontWeight: typography.fontWeight.semibold },
@@ -877,6 +877,7 @@ const styles = StyleSheet.create({
     height: 50,
     borderRadius: radius.full,
     backgroundColor: colors.accent,
+    ...glow,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -884,6 +885,7 @@ const styles = StyleSheet.create({
   },
   publishButtonCf: {
     backgroundColor: colors.closeFriends,
+    shadowColor: colors.closeFriends,
   },
   publishButtonDisabled: {
     opacity: 0.45,
