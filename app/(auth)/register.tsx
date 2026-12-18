@@ -112,7 +112,6 @@ export default function RegisterScreen() {
         style={styles.flex}
       >
         <View style={[styles.stage, isWideWeb && styles.stageWide]}>
-          {!isWideWeb ? <><View pointerEvents="none" style={styles.mobileGlowTop} /><View pointerEvents="none" style={styles.mobileGlowBottom} /></> : null}
           {isWideWeb ? <AuthDesktopShowcase /> : null}
           <ScrollView style={[styles.formPane, isWideWeb && styles.formPaneWide]} contentContainerStyle={[styles.scrollContent, isWideWeb && styles.scrollContentWide]} keyboardShouldPersistTaps="handled">
           <Animated.View style={[styles.card, isWideWeb && styles.cardWide, { opacity: intro, transform: [{ translateY: intro.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }] }]}>
@@ -281,8 +280,6 @@ const styles = StyleSheet.create({
   },
   stage: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.md, overflow: 'hidden', backgroundColor: '#070609' },
   stageWide: { width: '100%', maxWidth: 1500, alignSelf: 'center', flexDirection: 'row', paddingHorizontal: '5%', paddingVertical: 28, gap: 38 },
-  mobileGlowTop: { position: 'absolute', top: '8%', right: '-20%', width: 270, height: 270, borderRadius: 180, backgroundColor: 'rgba(126,34,206,0.11)' },
-  mobileGlowBottom: { position: 'absolute', bottom: '-18%', left: '-22%', width: 330, height: 280, borderRadius: 190, backgroundColor: 'rgba(147,51,234,0.16)' },
   formPane: { flex: 1, width: '100%', maxWidth: 480 },
   formPaneWide: { flex: 0.9, minWidth: 390, maxWidth: 480 },
   scrollContentWide: { width: '100%', maxWidth: 460, padding: 0 },

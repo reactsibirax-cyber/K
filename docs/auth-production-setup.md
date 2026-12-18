@@ -4,9 +4,9 @@
 
 The app now sends reset emails back to `/auth/reset-password` on the deployed web domain. In Supabase **Authentication → URL Configuration**:
 
-- Set **Site URL** to the real HTTPS address of K.
-- Add the exact redirect `https://YOUR-DOMAIN/auth/reset-password`.
-- Add the real app origin (for web OAuth) and the production deep links `k://auth/callback` and `k://auth/reset-password` if publishing the native app.
+- Set **Site URL** to `https://corvok.netlify.app`.
+- Add the exact redirect `https://corvok.netlify.app/auth/reset-password`.
+- Add `https://corvok.netlify.app/**` for web OAuth and the production deep links `k://auth/callback` and `k://auth/reset-password` if publishing the native app.
 
 The hosting service must serve the Expo SPA for `/auth/reset-password` (SPA fallback to `index.html`). If the email still opens an unavailable address, compare the link's hostname with the deployed Site URL; do not share the full tokenized link.
 
@@ -22,5 +22,6 @@ No provider credentials are stored in the app bundle. Until each provider is ena
 - After SMS verification, the app links the submitted email. The user must confirm that email if the project's email-confirmation setting requires it.
 - The username resolver is an Edge Function. Apply `supabase/migrations/009_username_login.sql`, then deploy it with `supabase functions deploy username-login --no-verify-jwt`. The function uses Supabase's server environment and service key only on the server; never add that key to `EXPO_PUBLIC_*` variables.
 - Phone/password sign-in uses Supabase Auth directly; username/password sign-in uses the Edge Function; email/password remains supported.
+- On the login screen, entering a confirmed phone number and choosing **Esqueceu sua senha?** opens phone recovery: Supabase sends an SMS OTP (without creating a new account), then the user chooses a new password in K. Configure a working SMS provider and keep phone confirmation enabled.
 
 Social-provider signup currently follows the provider's OAuth flow and does not collect a phone as part of that flow. A verified phone-onboarding step for those accounts can be added after provider credentials are available.

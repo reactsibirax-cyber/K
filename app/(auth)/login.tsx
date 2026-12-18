@@ -1,4 +1,4 @@
-import { Link } from 'expo-router';
+import { Link, useRouter } from 'expo-router';
 import { Eye, EyeOff, Lock, Mail, Sparkles } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import {
@@ -23,6 +23,7 @@ import { authService } from '@/src/services/authService';
 import { colors, radius, spacing, typography } from '@/src/theme/tokens';
 
 export default function LoginScreen() {
+  const router = useRouter();
   const { width } = useWindowDimensions();
   const isWideWeb = Platform.OS === 'web' && width >= 900;
   const { isDemoMode, refreshProfile } = useAuth();
@@ -57,7 +58,14 @@ export default function LoginScreen() {
   const handleForgotPassword = async () => {
     if (!identifier.trim()) {
       setResetSuccess(null);
-      setError('Digite o e-mail da conta para redefinir a senha.');
+      setError('Digite o e-mail ou celular confirmado vinculado à conta.');
+      return;
+    }
+
+    const input = identifier.trim();
+    if (/^\+?[\d\s().-]{8,}$/.test(input)) {
+      const phone = input.replace(/[\s().-]/g, '');
+      router.push({ pathname: '/auth/reset-password', params: { phone } });
       return;
     }
 
@@ -98,7 +106,6 @@ export default function LoginScreen() {
         style={styles.flex}
       >
         <View style={[styles.stage, isWideWeb && styles.stageWide]}>
-          {!isWideWeb ? <><View pointerEvents="none" style={styles.mobileGlowTop} /><View pointerEvents="none" style={styles.mobileGlowBottom} /></> : null}
           {isWideWeb ? <AuthDesktopShowcase /> : null}
           <ScrollView
             style={[styles.formPane, isWideWeb && styles.formPaneWide]}
@@ -234,8 +241,6 @@ const styles = StyleSheet.create({
   },
   stage: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.xl, overflow: 'hidden', backgroundColor: '#070609' },
   stageWide: { width: '100%', maxWidth: 1500, alignSelf: 'center', flexDirection: 'row', paddingHorizontal: '5%', paddingVertical: 32, gap: 42 },
-  mobileGlowTop: { position: 'absolute', top: '9%', right: '-20%', width: 270, height: 270, borderRadius: 180, backgroundColor: 'rgba(126,34,206,0.11)' },
-  mobileGlowBottom: { position: 'absolute', bottom: '-18%', left: '-22%', width: 330, height: 280, borderRadius: 190, backgroundColor: 'rgba(147,51,234,0.16)' },
   formPane: { flex: 1, width: '100%', maxWidth: 480 },
   formPaneWide: { flex: 0.9, minWidth: 390, maxWidth: 480 },
   formScroll: { flexGrow: 1, justifyContent: 'center', paddingVertical: spacing.md },

@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { Bell, Camera, Sparkles } from 'lucide-react-native';
+import { Bell, Camera, MessageCircle, Sparkles } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -148,6 +148,14 @@ export default function FeedScreen() {
         <View style={styles.header}>
           <KLogo size={40} />
           <View style={styles.headerActions}>
+            <Pressable
+              onPress={() => router.push('/(tabs)/directs')}
+              hitSlop={8}
+              style={styles.headerIconBtn}
+              accessibilityLabel="Abrir mensagens"
+            >
+              <MessageCircle size={20} color={colors.textPrimary} />
+            </Pressable>
             <Pressable
               onPress={() => router.push('/notifications' as never)}
               hitSlop={8}

@@ -1,16 +1,21 @@
-import { Link, useRouter } from 'expo-router';
+import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { KLogo } from '@/src/components/KLogo';
 import { supabase } from '@/src/lib/supabase';
 import { authService } from '@/src/services/authService';
 import { colors, radius, spacing, typography } from '@/src/theme/tokens';
 
 export default function ResetPasswordScreen() {
   const router = useRouter();
+  const { phone: phoneParam } = useLocalSearchParams<{ phone?: string | string[] }>();
+  const phone = (Array.isArray(phoneParam) ? phoneParam[0] : phoneParam)?.trim() ?? '';
+  const isPhoneRecovery = Boolean(phone);
   const [hasRecoverySession, setHasRecoverySession] = useState(false);
-  const [checkingSession, setCheckingSession] = useState(true);
+  const [checkingSession, setCheckingSession] = useState(!isPhoneRecovery);
+  const [phoneCodeSent, setPhoneCodeSent] = useState(false);
+  const [phoneCode, setPhoneCode] = useState('');
+  const [phoneVerified, setPhoneVerified] = useState(false);
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [loading, setLoading] = useState(false);
@@ -18,6 +23,7 @@ export default function ResetPasswordScreen() {
   const [success, setSuccess] = useState(false);
 
   useEffect(() => {
+    if (isPhoneRecovery) return;
     let active = true;
     void supabase.auth.getSession().then(({ data }) => {
       if (active) {
@@ -33,7 +39,34 @@ export default function ResetPasswordScreen() {
       active = false;
       subscription.unsubscribe();
     };
-  }, []);
+  }, [isPhoneRecovery]);
+
+  const handleSendPhoneCode = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      await authService.sendPasswordResetOtp(phone);
+      setPhoneCodeSent(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Não foi possível enviar o SMS.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyPhoneCode = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      await authService.verifyPasswordResetOtp(phone, phoneCode);
+      setPhoneVerified(true);
+      setHasRecoverySession(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Não foi possível confirmar o código.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleUpdate = async () => {
     setError(null);
@@ -62,9 +95,23 @@ export default function ResetPasswordScreen() {
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <View style={styles.card}>
-            <KLogo size={48} />
+            <Text style={styles.brandMark}>K</Text>
             <Text style={styles.title}>Redefinir senha</Text>
-            {checkingSession ? (
+            {isPhoneRecovery && !phoneVerified ? (
+              <>
+                <Text style={styles.subtitle}>
+                  Vamos enviar um código ao celular vinculado {phone ? `terminado em ${phone.slice(-4)}` : 'à sua conta'}.
+                </Text>
+                {phoneCodeSent ? (
+                  <TextInput value={phoneCode} onChangeText={setPhoneCode} placeholder="Código recebido por SMS" placeholderTextColor={colors.textMuted} keyboardType="number-pad" autoComplete="sms-otp" style={styles.input} />
+                ) : null}
+                {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+                <Pressable onPress={phoneCodeSent ? handleVerifyPhoneCode : handleSendPhoneCode} disabled={loading} style={styles.button}>
+                  {loading ? <ActivityIndicator color={colors.white} /> : <Text style={styles.buttonText}>{phoneCodeSent ? 'Confirmar código' : 'Enviar código SMS'}</Text>}
+                </Pressable>
+                {phoneCodeSent ? <Pressable onPress={handleSendPhoneCode} disabled={loading}><Text style={styles.linkText}>Reenviar código</Text></Pressable> : null}
+              </>
+            ) : checkingSession ? (
               <ActivityIndicator size="large" color={colors.accent} />
             ) : !hasRecoverySession ? (
               <>
@@ -98,10 +145,12 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
   card: { width: '100%', maxWidth: 420, alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xl },
   title: { color: colors.textPrimary, fontSize: typography.fontSize.xxl, fontWeight: typography.fontWeight.extrabold },
+  brandMark: { color: '#E4E4E7', fontSize: 72, lineHeight: 78, fontWeight: '900', letterSpacing: -6, textShadowColor: 'rgba(228,228,231,0.14)', textShadowRadius: 18, textShadowOffset: { width: 0, height: 0 } },
   subtitle: { color: colors.textSecondary, fontSize: typography.fontSize.sm, lineHeight: typography.lineHeight.sm, textAlign: 'center' },
   input: { width: '100%', height: 48, backgroundColor: colors.surfaceElevated, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: spacing.md, color: colors.textPrimary, fontSize: typography.fontSize.md },
   button: { width: '100%', minHeight: 48, borderRadius: radius.md, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', padding: spacing.md },
   buttonText: { color: colors.white, fontSize: typography.fontSize.md, fontWeight: typography.fontWeight.bold },
   error: { color: colors.danger, textAlign: 'center', fontSize: typography.fontSize.sm },
   success: { color: colors.success, textAlign: 'center', fontSize: typography.fontSize.sm },
+  linkText: { color: colors.accent, fontSize: typography.fontSize.sm, fontWeight: typography.fontWeight.semibold, padding: spacing.sm },
 });

@@ -18,7 +18,7 @@ export function KLogo({ size = 32, tone = 'silver' }: { size?: number; tone?: 's
             <Stop offset="100%" stopColor={stops[2]} />
           </LinearGradient>
         </Defs>
-        <Path d="M5 5H13V17.5L27.2 5H38L21.2 19.6L38 35H27L13 22.2V35H5V5Z" fill={`url(#${gradientId})`} />
+        <Path d="M5 5H13V17.5L27.2 5H38L21.2 19.6L38 35H27L13 22.2V35H5V5Z" fill={tone === 'purple' ? `url(#${gradientId})` : '#E4E4E7'} />
       </Svg>
     </View>
   );

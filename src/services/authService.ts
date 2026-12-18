@@ -216,6 +216,26 @@ export const authService = {
     assertNoError(error, 'Não foi possível enviar o código SMS.');
   },
 
+  async sendPasswordResetOtp(phone: string): Promise<void> {
+    if (!/^\+[1-9]\d{7,14}$/.test(phone.trim())) {
+      throw new Error('Informe o celular vinculado no formato internacional, como +5511999999999.');
+    }
+    const { error } = await supabase.auth.signInWithOtp({
+      phone: phone.trim(),
+      options: { shouldCreateUser: false },
+    });
+    assertNoError(error, 'Não foi possível enviar o código. Confira se o celular está confirmado na conta.');
+  },
+
+  async verifyPasswordResetOtp(phone: string, token: string): Promise<void> {
+    const { error } = await supabase.auth.verifyOtp({
+      phone: phone.trim(),
+      token: token.trim(),
+      type: 'sms',
+    });
+    assertNoError(error, 'Código SMS inválido ou expirado.');
+  },
+
   async verifyPhoneOtp(phone: string, token: string): Promise<Profile | null> {
     if (!isSupabaseConfigured) {
       demoSignedIn = true;
