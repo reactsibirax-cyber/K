@@ -14,7 +14,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CommentsModal } from '@/src/components/CommentsModal';
-import { KLogo } from '@/src/components/KLogo';
 import { PostCard } from '@/src/components/PostCard';
 import { StoriesBar } from '@/src/components/StoriesBar';
 import { feedService } from '@/src/services/feedService';
@@ -146,7 +145,7 @@ export default function FeedScreen() {
         <View style={[styles.centeredShell, isWideWeb && styles.centeredShellWide]}>
         {/* Header fixo da marca K */}
         <View style={styles.header}>
-          <KLogo size={40} />
+          <Text accessibilityRole="header" style={styles.brandMark}>K</Text>
           <View style={styles.headerActions}>
             <Pressable
               onPress={() => router.push('/(tabs)/directs')}
@@ -274,6 +273,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.borderSubtle,
     backgroundColor: colors.surface,
   },
+  brandMark: { color: '#E4E4E7', fontSize: 38, lineHeight: 46, fontWeight: '900', letterSpacing: -3 },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
