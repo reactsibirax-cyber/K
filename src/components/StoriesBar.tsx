@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { Plus } from 'lucide-react-native';
+import { Flame, Plus } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Avatar } from '@/src/components/Avatar';
@@ -35,12 +35,21 @@ export function StoriesBar() {
   const groupedByAuthor = React.useMemo(() => {
     const map = new Map<string, Story>();
     for (const story of stories) {
-      if (!map.has(story.user_id)) {
+      if (story.user_id !== profile?.id && !map.has(story.user_id)) {
         map.set(story.user_id, story);
       }
     }
     return Array.from(map.values());
-  }, [stories]);
+  }, [profile?.id, stories]);
+  const ownStory = profile ? stories.find((story) => story.user_id === profile.id) : undefined;
+
+  const openOwnStory = () => {
+    if (ownStory) {
+      router.push({ pathname: '/story-viewer', params: { userId: ownStory.user_id, storyId: ownStory.id } });
+      return;
+    }
+    router.push('/create-story');
+  };
 
   return (
     <ScrollView
@@ -50,14 +59,15 @@ export function StoriesBar() {
       style={styles.bar}
     >
       {/* Botão de criar story */}
-      <Pressable onPress={() => router.push('/create-story')} style={styles.item}>
+      <Pressable onPress={openOwnStory} style={styles.item}>
         <View style={styles.createAvatarWrap}>
           <Avatar
             uri={profile?.avatar_url}
             name={profile?.display_name ?? profile?.username}
             size={layout.avatarSize.lg}
-            ring="normal"
+            ring={ownStory ? (ownStory.audience === 'close_friends' ? 'close_friends' : ownStory.viewed_by_me ? 'normal' : 'gradient') : 'none'}
           />
+          {ownStory ? <StoryFlameBadge /> : null}
           <View style={styles.plusBadge}>
             <Plus size={12} color={colors.white} strokeWidth={3} />
           </View>
@@ -86,12 +96,15 @@ export function StoriesBar() {
             }
             style={styles.item}
           >
-            <Avatar
-              uri={story.author?.avatar_url}
-              name={story.author?.display_name ?? story.author?.username}
-              size={layout.avatarSize.lg}
-              ring={ring}
-            />
+            <View style={styles.storyAvatarWrap}>
+              <Avatar
+                uri={story.author?.avatar_url}
+                name={story.author?.display_name ?? story.author?.username}
+                size={layout.avatarSize.lg}
+                ring={ring}
+              />
+              <StoryFlameBadge />
+            </View>
             <Text style={styles.label} numberOfLines={1}>
               {story.author?.username ?? 'usuario'}
             </Text>
@@ -99,6 +112,14 @@ export function StoriesBar() {
         );
       })}
     </ScrollView>
+  );
+}
+
+function StoryFlameBadge() {
+  return (
+    <View style={styles.flameBadge} accessibilityLabel="Story ativo">
+      <Flame size={11} color="#D8B4FE" fill="#A855F7" strokeWidth={2.5} />
+    </View>
   );
 }
 
@@ -120,6 +141,24 @@ const styles = StyleSheet.create({
   },
   createAvatarWrap: {
     position: 'relative',
+  },
+  storyAvatarWrap: { position: 'relative' },
+  flameBadge: {
+    position: 'absolute',
+    top: -1,
+    right: -2,
+    width: 19,
+    height: 19,
+    borderRadius: radius.full,
+    backgroundColor: '#21152B',
+    borderWidth: 1.5,
+    borderColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#A855F7',
+    shadowOpacity: 0.75,
+    shadowRadius: 5,
+    elevation: 3,
   },
   plusBadge: {
     position: 'absolute',

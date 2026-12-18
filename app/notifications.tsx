@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { ArrowLeft, Bell, CheckCheck, Heart, MessageCircle, UserRoundPlus } from 'lucide-react-native';
+import { ArrowLeft, Bell, CheckCheck, Heart, MessageCircle, Radio, Sparkles, UserRoundPlus } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -13,6 +13,9 @@ const copy: Record<NotificationType, string> = {
   comment: 'comentou na sua publicação.',
   follow: 'começou a seguir você.',
   message: 'enviou uma mensagem para você.',
+  story_like: 'curtiu seu story.',
+  new_post: 'publicou algo novo.',
+  live: 'entrou ao vivo.',
 };
 
 function relativeTime(value: string): string {
@@ -69,6 +72,14 @@ export default function NotificationsScreen() {
       router.push({ pathname: '/chat/[id]', params: { id: item.direct_message.conversation_id } });
       return;
     }
+    if (item.type === 'live' && item.live_stream_id) {
+      router.push({ pathname: '/live/[id]', params: { id: item.live_stream_id } });
+      return;
+    }
+    if (item.type === 'story_like' && item.story_id && profile?.id) {
+      router.push({ pathname: '/story-viewer', params: { userId: profile.id, storyId: item.story_id } });
+      return;
+    }
     if (item.actor?.id) router.push({ pathname: '/user/[id]', params: { id: item.actor.id } });
   };
 
@@ -76,6 +87,9 @@ export default function NotificationsScreen() {
     if (type === 'like') return <Heart size={14} color={colors.white} fill={colors.like} />;
     if (type === 'comment') return <MessageCircle size={14} color={colors.white} />;
     if (type === 'follow') return <UserRoundPlus size={14} color={colors.white} />;
+    if (type === 'live') return <Radio size={14} color={colors.white} />;
+    if (type === 'new_post') return <Sparkles size={14} color={colors.white} />;
+    if (type === 'story_like') return <Heart size={14} color={colors.white} fill={colors.like} />;
     return <MessageCircle size={14} color={colors.white} />;
   };
 

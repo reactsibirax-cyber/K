@@ -11,7 +11,7 @@ import {
   getOptionalUser,
   requireAuthenticatedUser,
 } from '@/src/services/serviceHelpers';
-import type { Comment, MediaType, Post, PostMedia } from '@/src/types/database';
+import type { Comment, MediaType, Post, PostMedia, PostType } from '@/src/types/database';
 import { socialFormatsService } from '@/src/services/socialFormatsService';
 
 export interface GetFeedPostsParams {
@@ -32,7 +32,7 @@ export interface CreatePostMediaInput {
 export interface CreatePostParams {
   caption?: string | null;
   location?: string | null;
-  
+  postType?: PostType;
   media: CreatePostMediaInput[];
 }
 
@@ -61,6 +61,7 @@ function guessContentType(uri: string, mediaType: MediaType): string {
 
 function extensionFromMimeType(mimeType: string, mediaType: MediaType): string {
   const normalized = mimeType.toLowerCase();
+  if (normalized === 'video/webm' || normalized.startsWith('video/webm;')) return 'webm';
   if (normalized === 'image/png') return 'png';
   if (normalized === 'image/webp') return 'webp';
   if (normalized === 'video/quicktime') return 'mov';
@@ -137,7 +138,7 @@ export const feedService = {
   async createPost({
     caption = null,
     location = null,
-    
+    postType = 'media',
     media,
   }: CreatePostParams): Promise<Post> {
     if (!isSupabaseConfigured) {
@@ -164,6 +165,7 @@ export const feedService = {
         comments_count: 0,
         is_archived: false,
         is_close_friends: false,
+        post_type: postType,
         created_at: nowIso,
         updated_at: nowIso,
         author: demoProfiles[DEMO_CURRENT_USER_ID],
@@ -183,6 +185,7 @@ export const feedService = {
         caption,
         location,
         is_close_friends: false,
+        post_type: postType,
       })
       .select('*, author:profiles!posts_user_id_fkey(*)')
       .single();

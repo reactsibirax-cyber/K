@@ -5,6 +5,10 @@ const filterTints: Record<StoryVisualFilter, string | null> = {
   warm: 'rgba(255, 151, 77, 0.16)',
   cool: 'rgba(92, 162, 255, 0.14)',
   violet: 'rgba(139, 92, 246, 0.16)',
+  rose: 'rgba(244, 114, 182, 0.18)',
+  sunset: 'rgba(251, 146, 60, 0.20)',
+  mint: 'rgba(52, 211, 153, 0.16)',
+  night: 'rgba(30, 41, 59, 0.28)',
 };
 
 export function getStoryFilterTint(filter: StoryVisualFilter | undefined): string | null {
@@ -12,7 +16,7 @@ export function getStoryFilterTint(filter: StoryVisualFilter | undefined): strin
 }
 
 export function normalizeStoryVisualFilter(value: unknown): StoryVisualFilter {
-  return value === 'warm' || value === 'cool' || value === 'violet' ? value : 'none';
+  return value === 'warm' || value === 'cool' || value === 'violet' || value === 'rose' || value === 'sunset' || value === 'mint' || value === 'night' ? value : 'none';
 }
 
 export function normalizeStoryOverlays(value: unknown): StoryOverlay[] {

@@ -18,6 +18,15 @@ export interface UpdateProfileParams {
   avatar_url?: string | null;
   bio?: string | null;
   website?: string | null;
+  profile_completed?: boolean;
+}
+
+export interface CompleteProfileSetupParams {
+  username: string;
+  displayName: string;
+  bio: string;
+  avatarUrl: string;
+  birthDate: string;
 }
 
 let demoSignedIn = true;
@@ -45,6 +54,39 @@ function extractOAuthError(url: string, queryParams: Record<string, unknown> | n
 }
 
 export const authService = {
+  async isUsernameAvailable(username: string): Promise<boolean> {
+    const normalized = username.trim().replace(/^@/, '').toLowerCase();
+    if (!/^[a-z0-9_.]{2,30}$/.test(normalized)) return false;
+    if (!isSupabaseConfigured) {
+      return !Object.values(demoProfiles).some((item) => item.id !== DEMO_CURRENT_USER_ID && item.username.toLowerCase() === normalized);
+    }
+    const { data, error } = await supabase.rpc('is_username_available', { candidate_username: normalized });
+    assertNoError(error, 'Não foi possível verificar este nome de usuário.');
+    return data === true;
+  },
+
+  async completeProfileSetup(params: CompleteProfileSetupParams): Promise<Profile> {
+    const normalizedUsername = params.username.trim().replace(/^@/, '').toLowerCase();
+    if (!isSupabaseConfigured) {
+      return authService.updateProfile({
+        username: normalizedUsername,
+        display_name: params.displayName.trim(),
+        bio: params.bio.trim(),
+        avatar_url: params.avatarUrl,
+        profile_completed: true,
+      });
+    }
+    const { data, error } = await supabase.rpc('complete_profile_setup', {
+      requested_username: normalizedUsername,
+      requested_display_name: params.displayName.trim(),
+      requested_bio: params.bio.trim(),
+      requested_avatar_url: params.avatarUrl,
+      requested_birth_date: params.birthDate,
+    });
+    assertNoError(error, 'Não foi possível salvar seu perfil. Verifique se o @ ainda está disponível.');
+    return data as Profile;
+  },
+
   async signInWithOAuth(provider: OAuthProvider): Promise<Profile | null> {
     if (!isSupabaseConfigured) {
       demoSignedIn = true;

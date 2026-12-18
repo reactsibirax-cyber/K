@@ -6,8 +6,10 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import {
   Camera,
   Grid3X3,
+  FlipHorizontal,
   Image as ImageIcon,
   Send,
+  Radio,
   Star,
   Users,
   Video,
@@ -31,8 +33,20 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { feedService } from '@/src/services/feedService';
 import { socialService } from '@/src/services/socialService';
 import { colors, layout, radius, spacing, typography } from '@/src/theme/tokens';
-import { getStoryFilterTint, normalizeSpotifyLink } from '@/src/utils/storyOverlays';
+import { getStoryFilterTint } from '@/src/utils/storyOverlays';
+import { StoryWebCamera, type StoryCaptureMode, type StoryWebCameraHandle } from '@/src/components/StoryWebCamera';
 import type { MediaType, StoryAudience, StoryOverlay, StoryVisualFilter } from '@/src/types/database';
+
+const STORY_FILTERS: { value: StoryVisualFilter; label: string }[] = [
+  { value: 'none', label: 'Original' },
+  { value: 'warm', label: 'Quente' },
+  { value: 'cool', label: 'Frio' },
+  { value: 'violet', label: 'Violeta' },
+  { value: 'rose', label: 'Rosa' },
+  { value: 'sunset', label: 'Pôr do sol' },
+  { value: 'mint', label: 'Menta' },
+  { value: 'night', label: 'Noite' },
+];
 
 function SelectedVideoPreview({ uri }: { uri: string }) {
   const player = useVideoPlayer(uri, (instance) => {
@@ -54,15 +68,18 @@ function SelectedVideoPreview({ uri }: { uri: string }) {
 export default function CreateStoryScreen() {
   const router = useRouter();
   const cameraRef = useRef<CameraView>(null);
+  const webCameraRef = useRef<StoryWebCameraHandle>(null);
   const autoCameraStartedRef = useRef(false);
+  const recordingHoldTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdRecordingStartedRef = useRef(false);
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
-  const [cameraMode, setCameraMode] = useState<'photo' | 'video'>('photo');
+  const [cameraMode, setCameraMode] = useState<StoryCaptureMode>('photo');
+  const [cameraFacing, setCameraFacing] = useState<'front' | 'back'>('back');
   const [showGrid, setShowGrid] = useState(false);
   const [storyOverlays, setStoryOverlays] = useState<StoryOverlay[]>([]);
   const [mentionUsername, setMentionUsername] = useState('');
-  const [spotifyUrl, setSpotifyUrl] = useState('');
   const [visualFilter, setVisualFilter] = useState<StoryVisualFilter>('none');
   const [recording, setRecording] = useState(false);
 
@@ -77,9 +94,6 @@ export default function CreateStoryScreen() {
     ...storyOverlays,
     ...(mentionUsername.trim()
       ? [{ id: 'draft-mention', kind: 'mention' as const, text: `@${mentionUsername.trim().replace(/^@/, '')}`, x: 0.5, y: 0.68, target_user_id: null }]
-      : []),
-    ...(spotifyUrl.trim()
-      ? [{ id: 'draft-spotify', kind: 'spotify_link' as const, text: 'Abrir no Spotify', x: 0.5, y: 0.79, href: normalizeSpotifyLink(spotifyUrl) }]
       : []),
   ];
 
@@ -128,6 +142,12 @@ export default function CreateStoryScreen() {
   }, []);
 
   const openCamera = useCallback(async () => {
+    if (Platform.OS === 'web') {
+      setErrorMessage(null);
+      setCameraReady(false);
+      setCameraOpen(true);
+      return;
+    }
     let permission = cameraPermission;
     if (!permission?.granted) permission = await requestCameraPermission();
     if (!permission.granted) {
@@ -137,23 +157,91 @@ export default function CreateStoryScreen() {
     setErrorMessage(null); setCameraReady(false); setCameraOpen(true);
   }, [cameraPermission, requestCameraPermission]);
 
-  // Em celular, tocar em “Criar Story” leva direto à câmera; na web, mantemos a galeria.
+  // O fluxo começa pela câmera em celular e navegador; o navegador solicita a permissão necessária.
   useEffect(() => {
-    if (Platform.OS !== 'web' && !autoCameraStartedRef.current) {
+    if (!autoCameraStartedRef.current) {
       autoCameraStartedRef.current = true;
       void openCamera();
     }
   }, [openCamera]);
 
-  const captureFromCamera = useCallback(async () => {
-    const camera = cameraRef.current; if (!camera || !cameraReady) return;
+  const handleWebCameraReady = useCallback(() => setCameraReady(true), []);
+  const handleWebCameraError = useCallback((message: string) => {
+    setErrorMessage(message);
+    setCameraOpen(false);
+  }, []);
+  const handleWebCameraCapture = useCallback((media: { uri: string; type: 'image' | 'video' }) => {
+    setMediaUri(media.uri);
+    setMediaType(media.type);
+    setCameraOpen(false);
+  }, []);
+  const handleWebRecordingChange = useCallback((active: boolean) => setRecording(active), []);
+
+  const capturePhoto = useCallback(async () => {
+    if (!cameraReady) return;
+    if (Platform.OS === 'web') {
+      webCameraRef.current?.takePhoto();
+      return;
+    }
+    const camera = cameraRef.current;
+    if (!camera) return;
     try {
-      if (cameraMode === 'photo') { const photo = await camera.takePictureAsync({ quality: 0.9 }); if (photo?.uri) { setMediaUri(photo.uri); setMediaType('image'); setCameraOpen(false); } return; }
-      setRecording(true); const clip = await camera.recordAsync({ maxDuration: 30 });
-      if (clip?.uri) { setMediaUri(clip.uri); setMediaType('video'); setCameraOpen(false); }
-    } catch { setErrorMessage('Não foi possível capturar a mídia. Tente novamente.'); } finally { setRecording(false); }
-  }, [cameraMode, cameraReady]);
-  const stopCameraRecording = useCallback(() => { cameraRef.current?.stopRecording(); }, []);
+      const photo = await camera.takePictureAsync({ quality: 0.9 });
+      if (photo?.uri) {
+        setMediaUri(photo.uri);
+        setMediaType('image');
+        setCameraOpen(false);
+      }
+    } catch {
+      setErrorMessage('Não foi possível capturar a foto. Tente novamente.');
+    }
+  }, [cameraReady]);
+
+  const startCameraRecording = useCallback((mode: Exclude<StoryCaptureMode, 'photo'>) => {
+    if (!cameraReady || recording) return;
+    if (Platform.OS === 'web') {
+      webCameraRef.current?.startRecording(mode);
+      return;
+    }
+    const camera = cameraRef.current;
+    if (!camera) return;
+    setRecording(true);
+    void camera.recordAsync({ maxDuration: mode === 'boomerang' ? 1.3 : 30 })
+      .then((clip) => {
+        if (clip?.uri) {
+          setMediaUri(clip.uri);
+          setMediaType('video');
+          setCameraOpen(false);
+        }
+      })
+      .catch(() => setErrorMessage('Não foi possível gravar o vídeo. Tente novamente.'))
+      .finally(() => setRecording(false));
+  }, [cameraReady, recording]);
+
+  const stopCameraRecording = useCallback(() => {
+    if (Platform.OS === 'web') {
+      webCameraRef.current?.stopRecording();
+      return;
+    }
+    cameraRef.current?.stopRecording();
+  }, []);
+
+  const handleShutterPressIn = useCallback(() => {
+    holdRecordingStartedRef.current = false;
+    if (cameraMode === 'photo') return;
+    if (recordingHoldTimerRef.current) clearTimeout(recordingHoldTimerRef.current);
+    recordingHoldTimerRef.current = setTimeout(() => {
+      holdRecordingStartedRef.current = true;
+      startCameraRecording(cameraMode);
+    }, 180);
+  }, [cameraMode, startCameraRecording]);
+
+  const handleShutterPressOut = useCallback(() => {
+    if (recordingHoldTimerRef.current) clearTimeout(recordingHoldTimerRef.current);
+    recordingHoldTimerRef.current = null;
+    if (holdRecordingStartedRef.current) stopCameraRecording();
+    holdRecordingStartedRef.current = false;
+  }, [stopCameraRecording]);
 
   const handlePublish = useCallback(async () => {
     if (!mediaUri) {
@@ -184,21 +272,6 @@ export default function CreateStoryScreen() {
         });
       }
 
-      const spotifyLink = spotifyUrl.trim() ? normalizeSpotifyLink(spotifyUrl) : null;
-      if (spotifyUrl.trim() && !spotifyLink) {
-        throw new Error('Use um link oficial https://open.spotify.com ou https://spotify.link.');
-      }
-      if (spotifyLink) {
-        persistedOverlays.push({
-          id: `spotify-${Date.now()}`,
-          kind: 'spotify_link',
-          text: 'Abrir no Spotify',
-          href: spotifyLink,
-          x: 0.5,
-          y: 0.79,
-        });
-      }
-
       const uploadedMedia = await feedService.uploadMedia({
         uri: mediaUri,
         bucket: isCloseFriendsStory ? 'stories-private' : 'stories',
@@ -225,7 +298,7 @@ export default function CreateStoryScreen() {
     } finally {
       setSubmitting(false);
     }
-  }, [audience, caption, handleClose, mediaType, mediaUri, mentionUsername, spotifyUrl, storyOverlays, visualFilter]);
+  }, [audience, caption, handleClose, mediaType, mediaUri, mentionUsername, storyOverlays, visualFilter]);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -331,17 +404,11 @@ export default function CreateStoryScreen() {
           </View>
 
           <View style={styles.section}>
-            <Text style={styles.sectionLabel}>Link do Spotify</Text>
-            <TextInput value={spotifyUrl} onChangeText={setSpotifyUrl} placeholder="Cole um link oficial do Spotify" placeholderTextColor={colors.textMuted} autoCapitalize="none" autoCorrect={false} keyboardType="url" maxLength={300} style={styles.inlineInput} />
-            <Text style={styles.overlayHint}>Compartilha o link oficial. Não adiciona áudio nem reprodução.</Text>
-          </View>
-
-          <View style={styles.section}>
             <Text style={styles.sectionLabel}>Tom de cor</Text>
             <View style={styles.filterRow}>
-              {(['none', 'warm', 'cool', 'violet'] as const).map((filter) => (
-                <Pressable key={filter} onPress={() => setVisualFilter(filter)} style={[styles.filterChip, visualFilter === filter && styles.filterChipActive]}>
-                  <Text style={[styles.filterText, visualFilter === filter && styles.filterTextActive]}>{filter === 'none' ? 'Original' : filter === 'warm' ? 'Quente' : filter === 'cool' ? 'Frio' : 'Violeta'}</Text>
+            {STORY_FILTERS.map(({ value, label }) => (
+                <Pressable key={value} onPress={() => setVisualFilter(value)} style={[styles.filterChip, visualFilter === value && styles.filterChipActive]}>
+                  <Text style={[styles.filterText, visualFilter === value && styles.filterTextActive]}>{label}</Text>
                 </Pressable>
               ))}
             </View>
@@ -481,12 +548,51 @@ export default function CreateStoryScreen() {
       </KeyboardAvoidingView>
       <Modal visible={cameraOpen} animationType="slide" onRequestClose={() => setCameraOpen(false)}>
         <View style={styles.cameraScreen}>
-          {cameraPermission?.granted ? <CameraView ref={cameraRef} style={styles.cameraPreview} facing="back" onCameraReady={() => setCameraReady(true)} /> : null}
+          {Platform.OS === 'web' ? (
+            <StoryWebCamera
+              ref={webCameraRef}
+              active={cameraOpen}
+              facing={cameraFacing}
+              onReady={handleWebCameraReady}
+              onError={handleWebCameraError}
+              onCapture={handleWebCameraCapture}
+              onRecordingChange={handleWebRecordingChange}
+            />
+          ) : cameraPermission?.granted ? <CameraView ref={cameraRef} style={styles.cameraPreview} facing={cameraFacing} onCameraReady={() => setCameraReady(true)} /> : null}
+          {getStoryFilterTint(visualFilter) ? <View pointerEvents="none" style={[styles.cameraFilterTint, { backgroundColor: getStoryFilterTint(visualFilter) ?? 'transparent' }]} /> : null}
           {showGrid ? <View pointerEvents="none" style={styles.cameraGrid}><View style={[styles.cameraGridVertical, styles.cameraGridVerticalOne]} /><View style={[styles.cameraGridVertical, styles.cameraGridVerticalTwo]} /><View style={[styles.cameraGridHorizontal, styles.cameraGridHorizontalOne]} /><View style={[styles.cameraGridHorizontal, styles.cameraGridHorizontalTwo]} /></View> : null}
           <SafeAreaView style={styles.cameraOverlay} edges={['top','bottom']}>
-            <View style={styles.cameraTopBar}><Pressable onPress={() => setCameraOpen(false)} style={styles.cameraRoundButton}><X size={22} color={colors.white} /></Pressable><Text style={styles.cameraTitle}>Story</Text><Pressable onPress={() => setShowGrid((visible) => !visible)} style={styles.cameraRoundButton} accessibilityLabel={showGrid ? 'Ocultar grade' : 'Mostrar grade'}><Grid3X3 size={20} color={colors.white} /></Pressable></View>
-            <View style={styles.cameraBottom}><View style={styles.modeRow}>{(['video','photo'] as const).map(mode => <Pressable key={mode} onPress={() => setCameraMode(mode)} style={[styles.modeChip,cameraMode===mode&&styles.modeChipActive]}><Text style={[styles.modeText,cameraMode===mode&&styles.modeTextActive]}>{mode==='video'?'Vídeo':'Foto'}</Text></Pressable>)}</View>
-              <View style={styles.shutterRow}><Pressable onPress={() => { setCameraOpen(false); void handlePickMedia(); }} style={styles.cameraRoundButton}><ImageIcon size={21} color={colors.white} /></Pressable><Pressable onPress={recording?stopCameraRecording:captureFromCamera} disabled={!cameraReady} style={[styles.shutterOuter,recording&&styles.shutterRecording,!cameraReady&&styles.shutterDisabled]}><View style={styles.shutterInner} /></Pressable><View style={styles.cameraRoundButton} /></View>
+            <View style={styles.cameraTopBar}>
+              <Pressable onPress={() => setCameraOpen(false)} style={styles.cameraRoundButton} accessibilityLabel="Fechar câmera"><X size={22} color={colors.white} /></Pressable>
+              <Text style={styles.cameraTitle}>Story</Text>
+              <View style={styles.cameraTopActions}>
+                <Pressable onPress={() => { setCameraOpen(false); router.push('/(tabs)/lives'); }} style={styles.liveCameraButton} accessibilityRole="button" accessibilityLabel="Ir para transmissões ao vivo">
+                  <Radio size={16} color={colors.white} />
+                  <Text style={styles.liveCameraText}>AO VIVO</Text>
+                </Pressable>
+                <Pressable onPress={() => setCameraFacing((facing) => facing === 'back' ? 'front' : 'back')} style={styles.cameraRoundButton} accessibilityLabel="Virar câmera"><FlipHorizontal size={20} color={colors.white} /></Pressable>
+                <Pressable onPress={() => setShowGrid((visible) => !visible)} style={styles.cameraRoundButton} accessibilityLabel={showGrid ? 'Ocultar grade' : 'Mostrar grade'}><Grid3X3 size={20} color={colors.white} /></Pressable>
+              </View>
+            </View>
+            <View style={styles.cameraBottom}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cameraEffectRow}>
+                {STORY_FILTERS.map(({ value, label }) => <Pressable key={value} onPress={() => setVisualFilter(value)} style={[styles.cameraEffectChip, visualFilter === value && styles.cameraEffectChipActive]}><Text style={styles.cameraEffectText}>{label}</Text></Pressable>)}
+              </ScrollView>
+              <View style={styles.modeRow}>{(Platform.OS === 'web' ? ['photo','video','boomerang'] as const : ['photo','video'] as const).map(mode => <Pressable key={mode} onPress={() => setCameraMode(mode)} style={[styles.modeChip,cameraMode===mode&&styles.modeChipActive]}><Text style={[styles.modeText,cameraMode===mode&&styles.modeTextActive]}>{mode==='video'?'Vídeo':mode==='boomerang'?'Boomerang':'Foto'}</Text></Pressable>)}</View>
+              <View style={styles.shutterRow}>
+                <Pressable onPress={() => { setCameraOpen(false); void handlePickMedia(); }} style={styles.cameraRoundButton} accessibilityLabel="Escolher da galeria"><ImageIcon size={21} color={colors.white} /></Pressable>
+                <Pressable
+                  onPress={() => { if (cameraMode === 'photo') void capturePhoto(); }}
+                  onPressIn={handleShutterPressIn}
+                  onPressOut={handleShutterPressOut}
+                  disabled={!cameraReady}
+                  accessibilityRole="button"
+                  accessibilityLabel={cameraMode === 'photo' ? 'Tirar foto' : `Segure para gravar ${cameraMode === 'boomerang' ? 'Boomerang' : 'vídeo'}`}
+                  style={[styles.shutterOuter,recording&&styles.shutterRecording,!cameraReady&&styles.shutterDisabled]}
+                ><View style={styles.shutterInner} /></Pressable>
+                <View style={styles.cameraRoundButton} />
+              </View>
+              {cameraMode !== 'photo' ? <Text style={styles.holdHint}>{recording ? 'Gravando… solte para parar' : 'Segure o botão para gravar'}</Text> : null}
             </View>
           </SafeAreaView>
         </View>
@@ -499,9 +605,9 @@ const styles = StyleSheet.create({
   cameraActions: { flexDirection: 'row', gap: 44, marginBottom: spacing.lg },
   cameraAction: { alignItems: 'center', gap: spacing.sm, minWidth: 72 },
   cameraActionText: { color: colors.textPrimary, fontSize: typography.fontSize.sm, fontWeight: typography.fontWeight.semibold },
-  cameraScreen: { flex: 1, backgroundColor: '#050507' }, cameraPreview: { ...StyleSheet.absoluteFill }, cameraGrid: { ...StyleSheet.absoluteFill }, cameraGridVertical: { position: 'absolute', top: 0, bottom: 0, width: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.65)' }, cameraGridVerticalOne: { left: '33.333%' }, cameraGridVerticalTwo: { left: '66.666%' }, cameraGridHorizontal: { position: 'absolute', left: 0, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.65)' }, cameraGridHorizontalOne: { top: '33.333%' }, cameraGridHorizontalTwo: { top: '66.666%' }, cameraOverlay: { flex: 1, justifyContent: 'space-between' },
-  cameraTopBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg }, cameraTitle: { color: colors.white, fontSize: typography.fontSize.lg, fontWeight: typography.fontWeight.semibold },
-  cameraRoundButton: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(10,10,12,0.45)' }, cameraBottom: { alignItems: 'center', paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, gap: spacing.lg }, modeRow: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: spacing.sm }, modeChip: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: radius.full, backgroundColor: 'rgba(10,10,12,0.58)' }, modeChipActive: { backgroundColor: colors.accent }, modeText: { color: colors.white, fontSize: typography.fontSize.xs, fontWeight: typography.fontWeight.semibold }, modeTextActive: { color: colors.white },
+  cameraScreen: { flex: 1, backgroundColor: '#050507' }, cameraPreview: { ...StyleSheet.absoluteFill }, cameraFilterTint: { ...StyleSheet.absoluteFill }, cameraGrid: { ...StyleSheet.absoluteFill }, cameraGridVertical: { position: 'absolute', top: 0, bottom: 0, width: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.65)' }, cameraGridVerticalOne: { left: '33.333%' }, cameraGridVerticalTwo: { left: '66.666%' }, cameraGridHorizontal: { position: 'absolute', left: 0, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.65)' }, cameraGridHorizontalOne: { top: '33.333%' }, cameraGridHorizontalTwo: { top: '66.666%' }, cameraOverlay: { flex: 1, justifyContent: 'space-between' },
+  cameraTopBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg }, cameraTopActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm }, cameraTitle: { color: colors.white, fontSize: typography.fontSize.lg, fontWeight: typography.fontWeight.semibold }, liveCameraButton: { height: 38, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, borderRadius: radius.full, backgroundColor: colors.live }, liveCameraText: { color: colors.white, fontSize: 10, fontWeight: typography.fontWeight.extrabold, letterSpacing: 0.4 },
+  cameraRoundButton: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(10,10,12,0.45)' }, cameraBottom: { alignItems: 'center', paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, gap: spacing.md }, cameraEffectRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.md }, cameraEffectChip: { paddingVertical: 7, paddingHorizontal: 10, borderRadius: radius.full, backgroundColor: 'rgba(10,10,12,0.55)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' }, cameraEffectChipActive: { backgroundColor: colors.accent, borderColor: colors.accent }, cameraEffectText: { color: colors.white, fontSize: 10, fontWeight: typography.fontWeight.semibold }, holdHint: { color: colors.white, fontSize: typography.fontSize.xs, fontWeight: typography.fontWeight.semibold, marginTop: -spacing.md }, modeRow: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: spacing.sm }, modeChip: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: radius.full, backgroundColor: 'rgba(10,10,12,0.58)' }, modeChipActive: { backgroundColor: colors.accent }, modeText: { color: colors.white, fontSize: typography.fontSize.xs, fontWeight: typography.fontWeight.semibold }, modeTextActive: { color: colors.white },
   storyTextOverlay: { position: 'absolute', alignItems: 'center' }, storyTextOverlayText: { color: colors.white, backgroundColor: 'rgba(9,9,11,0.62)', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.md, fontSize: typography.fontSize.lg, fontWeight: typography.fontWeight.bold, textAlign: 'center' }, stickerRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }, stickerButton: { width: 42, height: 42, borderRadius: radius.full, backgroundColor: colors.surfaceElevated, alignItems: 'center', justifyContent: 'center' }, stickerText: { fontSize: 22 }, overlayHint: { color: colors.textMuted, fontSize: typography.fontSize.xs, lineHeight: typography.lineHeight.xs },
   inlineInput: { minHeight: 44, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: spacing.md, color: colors.textPrimary, fontSize: typography.fontSize.md }, clearStickersButton: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm }, clearStickersText: { color: colors.textSecondary, fontSize: typography.fontSize.xs }, filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }, filterChip: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.full, backgroundColor: colors.surface }, filterChipActive: { backgroundColor: colors.accentSoft, borderWidth: 1, borderColor: colors.accent }, filterText: { color: colors.textSecondary, fontSize: typography.fontSize.xs, fontWeight: typography.fontWeight.semibold }, filterTextActive: { color: colors.textPrimary },
   shutterRow: { width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.xl }, shutterOuter: { width: 76, height: 76, borderRadius: 38, borderWidth: 4, borderColor: colors.white, alignItems: 'center', justifyContent: 'center' }, shutterRecording: { borderColor: colors.live }, shutterDisabled: { opacity: 0.45 }, shutterInner: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.white },

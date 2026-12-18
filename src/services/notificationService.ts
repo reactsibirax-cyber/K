@@ -3,7 +3,7 @@ import { DEMO_CURRENT_USER_ID, demoProfiles, demoPosts } from '@/src/services/de
 import { assertNoError, requireAuthenticatedUser } from '@/src/services/serviceHelpers';
 import type { Profile } from '@/src/types/database';
 
-export type NotificationType = 'like' | 'comment' | 'follow' | 'message';
+export type NotificationType = 'like' | 'comment' | 'follow' | 'message' | 'story_like' | 'new_post' | 'live';
 
 export interface KNotification {
   id: string;
@@ -11,6 +11,8 @@ export interface KNotification {
   actor: Profile | null;
   post: { id: string; caption: string | null } | null;
   direct_message: { conversation_id: string } | null;
+  story_id?: string | null;
+  live_stream_id?: string | null;
   created_at: string;
   read_at: string | null;
 }
@@ -33,7 +35,7 @@ function getDemoNotifications(): KNotification[] {
       id,
       type: event.type,
       actor: demoProfiles[actorIds[event.actorIndex % actorIds.length]] ?? null,
-      post: event.type === 'like' || event.type === 'comment' ? { id: post.id, caption: post.caption } : null,
+      post: event.type === 'like' || event.type === 'comment' || event.type === 'new_post' ? { id: post.id, caption: post.caption } : null,
       direct_message: null,
       created_at: new Date(Date.now() - event.minutesAgo * 60_000).toISOString(),
       read_at: demoReadIds.has(id) ? new Date().toISOString() : null,

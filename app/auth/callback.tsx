@@ -43,7 +43,7 @@ export default function AuthCallbackScreen() {
 
     if (profile) {
       navigatedRef.current = true;
-      router.replace('/(tabs)');
+      router.replace((profile.profile_completed === false ? '/(auth)/complete-profile' : '/(tabs)') as never);
       return;
     }
 

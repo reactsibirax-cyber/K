@@ -1,21 +1,26 @@
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { Star, X } from 'lucide-react-native';
+import { Eye, Heart, MessageCircle, Send, Star, X } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
   Dimensions,
   Linking,
+  Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { socialService } from '@/src/services/socialService';
+import { chatService } from '@/src/services/chatService';
+import { useAuth } from '@/src/context/AuthContext';
 import { colors, radius, spacing, typography } from '@/src/theme/tokens';
 import type { Profile, Story, StoryOverlay } from '@/src/types/database';
 import { formatRelativeTime, getProfileInitials } from '@/src/utils/socialHelpers';
@@ -62,15 +67,25 @@ function StoryVideoPlayer({
 
 export default function StoryViewerScreen() {
   const router = useRouter();
-  const { userId } = useLocalSearchParams<{ userId?: string }>();
+  const { profile } = useAuth();
+  const { userId, storyId } = useLocalSearchParams<{ userId?: string; storyId?: string }>();
 
   const [groups, setGroups] = useState<UserStoryGroup[]>([]);
   const [groupIndex, setGroupIndex] = useState(0);
   const [storyIndex, setStoryIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [isPaused, setIsPaused] = useState(false);
+  const [storyLiked, setStoryLiked] = useState(false);
+  const [storyLikesCount, setStoryLikesCount] = useState(0);
+  const [storyViewsCount, setStoryViewsCount] = useState(0);
+  const [storyViewers, setStoryViewers] = useState<Profile[]>([]);
+  const [showStoryViewers, setShowStoryViewers] = useState(false);
+  const [storyReply, setStoryReply] = useState('');
+  const [sendingStoryReply, setSendingStoryReply] = useState(false);
+  const [storyReplySent, setStoryReplySent] = useState(false);
+  const [storyActionError, setStoryActionError] = useState<string | null>(null);
 
-  const progressAnim = useRef(new Animated.Value(0)).current;
+  const [progressAnim] = useState(() => new Animated.Value(0));
   const progressValueRef = useRef(0);
   const viewedInSessionRef = useRef<Set<string>>(new Set());
 
@@ -120,10 +135,11 @@ export default function StoryViewerScreen() {
           const targetIdx = grouped.findIndex((g) => g.userId === userId);
           if (targetIdx >= 0) {
             setGroupIndex(targetIdx);
-            const firstUnviewed = grouped[targetIdx].stories.findIndex(
-              (s) => !s.viewed_by_me,
-            );
-            setStoryIndex(firstUnviewed >= 0 ? firstUnviewed : 0);
+            const requestedStory = storyId
+              ? grouped[targetIdx].stories.findIndex((story) => story.id === storyId)
+              : -1;
+            const firstUnviewed = grouped[targetIdx].stories.findIndex((s) => !s.viewed_by_me);
+            setStoryIndex(requestedStory >= 0 ? requestedStory : firstUnviewed >= 0 ? firstUnviewed : 0);
           }
         }
       } finally {
@@ -135,13 +151,72 @@ export default function StoryViewerScreen() {
     return () => {
       active = false;
     };
-  }, [userId]);
+  }, [storyId, userId]);
 
   const currentGroup = groups[groupIndex];
   const currentStory = currentGroup?.stories[storyIndex];
   const currentMedia = currentStory?.media?.[0];
   const currentMediaUrl = currentMedia?.media_url ?? currentStory?.media_url ?? null;
   const currentMediaType = currentMedia?.media_type ?? currentStory?.media_type ?? null;
+  const isOwnStory = Boolean(profile?.id && currentStory?.user_id === profile.id);
+
+  useEffect(() => {
+    if (!currentStory) return;
+    let active = true;
+    socialService.getStoryEngagement(currentStory.id).then((data) => {
+      if (!active) return;
+      setStoryLiked(data.liked);
+      setStoryLikesCount(data.likesCount);
+      setStoryViewsCount(data.viewsCount);
+      setStoryReply('');
+      setStoryReplySent(false);
+      setStoryActionError(null);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [currentStory]);
+
+  const toggleStoryLike = useCallback(async () => {
+    if (!currentStory) return;
+    try {
+      const result = await socialService.toggleStoryLike(currentStory.id);
+      setStoryLiked(result.liked);
+      setStoryLikesCount(result.likesCount);
+      setStoryActionError(null);
+    } catch (error) {
+      setStoryActionError(error instanceof Error ? error.message : 'Não foi possível curtir o story.');
+    }
+  }, [currentStory]);
+
+  const sendStoryReply = useCallback(async () => {
+    if (!currentStory || !profile?.id || isOwnStory || !storyReply.trim() || sendingStoryReply) return;
+    setSendingStoryReply(true);
+    try {
+      const conversation = await chatService.getOrCreateConversation(currentStory.user_id);
+      const context = currentStory.caption?.trim()
+        ? 'Respondendo ao seu Story: “' + currentStory.caption.trim().slice(0, 120) + '”\n'
+        : 'Respondendo ao seu Story\n';
+      await chatService.sendMessage({ conversationId: conversation.id, content: context + storyReply.trim() });
+      setStoryReply('');
+      setStoryReplySent(true);
+      setStoryActionError(null);
+    } catch (error) {
+      setStoryActionError(error instanceof Error ? error.message : 'Não foi possível enviar a mensagem.');
+    } finally {
+      setSendingStoryReply(false);
+    }
+  }, [currentStory, isOwnStory, profile?.id, sendingStoryReply, storyReply]);
+
+  const openStoryViewers = useCallback(async () => {
+    if (!currentStory || !isOwnStory) return;
+    try {
+      const viewers = await socialService.getStoryViewers(currentStory.id);
+      setStoryViewers(viewers);
+      setStoryViewsCount(viewers.length);
+      setShowStoryViewers(true);
+    } catch (error) {
+      setStoryActionError(error instanceof Error ? error.message : 'Não foi possível carregar as visualizações.');
+    }
+  }, [currentStory, isOwnStory]);
 
   const handleClose = useCallback(() => {
     if (router.canGoBack()) {
@@ -422,6 +497,66 @@ export default function StoryViewerScreen() {
           </View>
         </SafeAreaView>
       )}
+      <SafeAreaView edges={['bottom']} style={styles.engagementBar} pointerEvents="box-none">
+        {isOwnStory ? (
+          <Pressable style={styles.viewersButton} onPress={() => void openStoryViewers()}>
+            <Eye size={19} color={colors.white} />
+            <Text style={styles.engagementCount}>{storyViewsCount}</Text>
+            <Text style={styles.viewersLabel}>visualizações</Text>
+          </Pressable>
+        ) : (
+          <View style={styles.replyRow}>
+            <Pressable onPress={() => void toggleStoryLike()} style={styles.likeButton} accessibilityRole="button" accessibilityLabel={storyLiked ? 'Remover curtida' : 'Curtir story'}>
+              <Heart size={23} color={storyLiked ? '#ff4d7d' : colors.white} fill={storyLiked ? '#ff4d7d' : 'transparent'} />
+              {storyLikesCount > 0 ? <Text style={styles.engagementCount}>{storyLikesCount}</Text> : null}
+            </Pressable>
+            <TextInput
+              value={storyReply}
+              onChangeText={(value) => { setStoryReply(value); setStoryReplySent(false); }}
+              onFocus={() => setIsPaused(true)}
+              onBlur={() => setIsPaused(false)}
+              placeholder="Responder ao story..."
+              placeholderTextColor="rgba(255,255,255,0.7)"
+              style={styles.replyInput}
+              maxLength={1000}
+              returnKeyType="send"
+              onSubmitEditing={() => void sendStoryReply()}
+              accessibilityLabel="Mensagem direta em resposta ao story"
+            />
+            <Pressable onPress={() => void sendStoryReply()} disabled={!storyReply.trim() || sendingStoryReply} style={styles.sendReplyButton} accessibilityRole="button" accessibilityLabel="Enviar resposta por mensagem direta">
+              <Send size={19} color={storyReply.trim() ? colors.white : 'rgba(255,255,255,0.4)'} />
+            </Pressable>
+          </View>
+        )}
+        {storyReplySent ? <Text style={styles.replyStatus}>Resposta enviada para o Direct.</Text> : null}
+        {storyActionError ? <Text style={styles.replyError}>{storyActionError}</Text> : null}
+      </SafeAreaView>
+
+      <Modal visible={showStoryViewers} transparent animationType="slide" onRequestClose={() => setShowStoryViewers(false)}>
+        <View style={styles.viewerModalBackdrop}>
+          <View style={styles.viewerSheet}>
+            <View style={styles.viewerSheetHeader}>
+              <Text style={styles.viewerSheetTitle}>Visualizações · {storyViewers.length}</Text>
+              <Pressable onPress={() => setShowStoryViewers(false)} accessibilityLabel="Fechar lista de visualizações"><X size={22} color={colors.textPrimary} /></Pressable>
+            </View>
+            <ScrollView>
+              {storyViewers.map((viewer) => (
+                <Pressable key={viewer.id} onPress={() => { setShowStoryViewers(false); router.push({ pathname: '/user/[id]', params: { id: viewer.id } }); }} style={styles.viewerRow}>
+                  <View style={styles.authorAvatarWrapper}>
+                    {viewer.avatar_url ? <Image source={{ uri: viewer.avatar_url }} style={styles.authorAvatar} contentFit="cover" /> : <View style={styles.authorAvatarFallback}><Text style={styles.authorInitials}>{getProfileInitials(viewer)}</Text></View>}
+                  </View>
+                  <View style={styles.viewerIdentity}>
+                    <Text style={styles.viewerName}>{viewer.display_name || viewer.username}</Text>
+                    <Text style={styles.viewerUsername}>@{viewer.username}</Text>
+                  </View>
+                  <MessageCircle size={17} color={colors.textMuted} />
+                </Pressable>
+              ))}
+              {storyViewers.length === 0 ? <Text style={styles.noViewers}>Ainda não há visualizações registradas.</Text> : null}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -605,4 +740,30 @@ const styles = StyleSheet.create({
     lineHeight: typography.lineHeight.md,
     textAlign: 'center',
   },
+  engagementBar: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.md,
+  },
+  replyRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  likeButton: { minWidth: 44, height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
+  engagementCount: { color: colors.white, fontSize: typography.fontSize.sm, fontWeight: typography.fontWeight.semibold },
+  replyInput: { flex: 1, minHeight: 44, maxHeight: 90, borderRadius: radius.full, borderWidth: 1, borderColor: 'rgba(255,255,255,0.7)', backgroundColor: 'rgba(9,9,11,0.35)', paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, color: colors.white, fontSize: typography.fontSize.sm },
+  sendReplyButton: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
+  viewersButton: { alignSelf: 'flex-start', minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderRadius: radius.full, paddingHorizontal: spacing.lg, backgroundColor: 'rgba(9,9,11,0.68)' },
+  viewersLabel: { color: colors.white, fontSize: typography.fontSize.sm },
+  replyStatus: { color: colors.white, fontSize: typography.fontSize.xs, paddingHorizontal: spacing.md, paddingTop: spacing.xs },
+  replyError: { color: '#fecaca', fontSize: typography.fontSize.xs, paddingHorizontal: spacing.md, paddingTop: spacing.xs },
+  viewerModalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.55)' },
+  viewerSheet: { maxHeight: '68%', minHeight: '35%', paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.xl, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, backgroundColor: colors.surface },
+  viewerSheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.borderSubtle },
+  viewerSheetTitle: { color: colors.textPrimary, fontSize: typography.fontSize.md, fontWeight: typography.fontWeight.bold },
+  viewerRow: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.borderSubtle },
+  viewerIdentity: { flex: 1 },
+  viewerName: { color: colors.textPrimary, fontSize: typography.fontSize.sm, fontWeight: typography.fontWeight.semibold },
+  viewerUsername: { color: colors.textMuted, fontSize: typography.fontSize.xs },
+  noViewers: { paddingVertical: spacing.xl, color: colors.textSecondary, textAlign: 'center', fontSize: typography.fontSize.sm },
 });

@@ -11,7 +11,7 @@ import {
   Share2,
   Sparkles,
 } from 'lucide-react-native';
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   NativeScrollEvent,
@@ -113,8 +113,15 @@ export function PostCard({ post, onToggleLike, onOpenComments, onPostUpdated, on
   const [shareFeedback, setShareFeedback] = useState(false);
 
   const lastTapRef = useRef<number>(0);
-  const heartScale = useRef(new Animated.Value(0)).current;
-  const heartOpacity = useRef(new Animated.Value(0)).current;
+  const [heartScale] = useState(() => new Animated.Value(0));
+  const [heartOpacity] = useState(() => new Animated.Value(0));
+  const [cardEntrance] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    const animation = Animated.timing(cardEntrance, { toValue: 1, duration: 300, useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [cardEntrance]);
 
   const mediaList = post.media ?? [];
   const mediaHeight = Math.round(mediaWidth * 1.1);
@@ -207,7 +214,7 @@ export function PostCard({ post, onToggleLike, onOpenComments, onPostUpdated, on
   };
 
   return (
-    <View style={styles.card}>
+    <Animated.View style={[styles.card, { opacity: cardEntrance, transform: [{ translateY: cardEntrance.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }]}>
       {/* Cabeçalho do Post */}
       <View style={styles.header}>
         <Pressable onPress={goToAuthorProfile} style={styles.authorRow}>
@@ -379,7 +386,7 @@ export function PostCard({ post, onToggleLike, onOpenComments, onPostUpdated, on
           </Pressable>
         ) : null}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 

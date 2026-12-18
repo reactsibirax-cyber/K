@@ -5,10 +5,10 @@
 
 export type MediaType = 'image' | 'video';
 export type StoryAudience = 'public' | 'close_friends';
-export type StoryVisualFilter = 'none' | 'warm' | 'cool' | 'violet';
+export type StoryVisualFilter = 'none' | 'warm' | 'cool' | 'violet' | 'rose' | 'sunset' | 'mint' | 'night';
 export type StoryOverlayKind = 'sticker' | 'mention' | 'spotify_link';
 export type LiveStatus = 'live' | 'ended';
-export type PostType = 'media' | 'text' | 'thread' | 'quote' | 'poll' | 'discussion';
+export type PostType = 'media' | 'text' | 'thread' | 'quote' | 'poll' | 'discussion' | 'short_video';
 export type CommunityRole = 'member' | 'moderator';
 export type SubscriptionStatus = 'active' | 'canceled' | 'past_due';
 export type ReportTargetType = 'post' | 'comment' | 'profile' | 'community' | 'poll' | 'live';
@@ -27,6 +27,7 @@ export interface Profile {
   created_at: string;
   updated_at: string;
   is_admin?: boolean;
+  profile_completed?: boolean;
 }
 
 export interface Post {

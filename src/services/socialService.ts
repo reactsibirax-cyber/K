@@ -439,6 +439,47 @@ export const socialService = {
     assertNoError(error, 'Não foi possível registrar visualização do story.');
   },
 
+  async getStoryEngagement(storyId: string): Promise<{ liked: boolean; likesCount: number; viewsCount: number }> {
+    if (!isSupabaseConfigured) return { liked: false, likesCount: 0, viewsCount: 0 };
+    const user = await requireAuthenticatedUser();
+    const [like, likes, views] = await Promise.all([
+      supabase.from('story_likes').select('story_id').eq('story_id', storyId).eq('user_id', user.id).maybeSingle(),
+      supabase.from('story_likes').select('*', { count: 'exact', head: true }).eq('story_id', storyId),
+      supabase.from('story_views').select('*', { count: 'exact', head: true }).eq('story_id', storyId),
+    ]);
+    assertNoError(like.error, 'Não foi possível carregar a curtida do story.');
+    assertNoError(likes.error, 'Não foi possível carregar as curtidas do story.');
+    assertNoError(views.error, 'Não foi possível carregar as visualizações do story.');
+    return { liked: Boolean(like.data), likesCount: likes.count ?? 0, viewsCount: views.count ?? 0 };
+  },
+
+  async toggleStoryLike(storyId: string): Promise<{ liked: boolean; likesCount: number }> {
+    if (!isSupabaseConfigured) return { liked: true, likesCount: 1 };
+    const user = await requireAuthenticatedUser();
+    const { data: existing, error: findError } = await supabase.from('story_likes')
+      .select('story_id').eq('story_id', storyId).eq('user_id', user.id).maybeSingle();
+    assertNoError(findError, 'Não foi possível verificar a curtida.');
+    if (existing) {
+      const { error } = await supabase.from('story_likes').delete().eq('story_id', storyId).eq('user_id', user.id);
+      assertNoError(error, 'Não foi possível remover a curtida.');
+    } else {
+      const { error } = await supabase.from('story_likes').insert({ story_id: storyId, user_id: user.id });
+      assertNoError(error, 'Não foi possível curtir este story.');
+    }
+    const { count, error } = await supabase.from('story_likes').select('*', { count: 'exact', head: true }).eq('story_id', storyId);
+    assertNoError(error, 'Não foi possível atualizar a contagem de curtidas.');
+    return { liked: !existing, likesCount: count ?? 0 };
+  },
+
+  async getStoryViewers(storyId: string): Promise<Profile[]> {
+    if (!isSupabaseConfigured) return [];
+    const { data, error } = await supabase.from('story_views')
+      .select('viewer:profiles!story_views_viewer_id_fkey(*)')
+      .eq('story_id', storyId).order('viewed_at', { ascending: false });
+    assertNoError(error, 'Não foi possível carregar quem viu o story.');
+    return (data ?? []).map((row) => row.viewer as unknown as Profile).filter(Boolean);
+  },
+
   async searchProfiles(query: string): Promise<Profile[]> {
     const term = query.trim();
 
