@@ -25,7 +25,7 @@ export default function LoginScreen() {
   const { isDemoMode, refreshProfile } = useAuth();
   const [intro] = useState(() => new Animated.Value(0));
   useEffect(() => { Animated.timing(intro, { toValue: 1, duration: 520, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(); }, [intro]);
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -34,15 +34,15 @@ export default function LoginScreen() {
   const [resetSuccess, setResetSuccess] = useState<string | null>(null);
 
   const handleLogin = async () => {
-    if (!email.trim() || !password) {
-      setError('Preencha e-mail e senha para entrar.');
+    if (!identifier.trim() || !password) {
+      setError('Preencha seu e-mail, @usuário ou celular e a senha.');
       return;
     }
 
     setLoading(true);
     setError(null);
     try {
-      await authService.signIn({ email, password });
+      await authService.signIn({ identifier, password });
       await refreshProfile();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível entrar.');
@@ -52,9 +52,9 @@ export default function LoginScreen() {
   };
 
   const handleForgotPassword = async () => {
-    if (!email.trim()) {
+    if (!identifier.trim()) {
       setResetSuccess(null);
-      setError('Digite seu e-mail acima para redefinir a senha.');
+      setError('Digite o e-mail da conta para redefinir a senha.');
       return;
     }
 
@@ -62,7 +62,7 @@ export default function LoginScreen() {
     setError(null);
     setResetSuccess(null);
     try {
-      await authService.resetPassword(email);
+      await authService.resetPassword(identifier);
       setResetSuccess('Enviamos um link de redefinição para seu e-mail.');
     } catch (err) {
       setError(
@@ -79,7 +79,7 @@ export default function LoginScreen() {
     setLoading(true);
     setError(null);
     try {
-      await authService.signIn({ email: 'demo@k.social', password: 'demo' });
+      await authService.signIn({ identifier: 'demo@k.social', password: 'demo' });
       await refreshProfile();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha ao entrar no modo demo.');
@@ -117,13 +117,12 @@ export default function LoginScreen() {
               <View style={styles.inputWrap}>
                 <Mail size={18} color={colors.textMuted} />
                 <TextInput
-                  value={email}
-                  onChangeText={setEmail}
-                  placeholder="E-mail"
+                  value={identifier}
+                  onChangeText={setIdentifier}
+                  placeholder="E-mail, @usuário ou celular"
                   placeholderTextColor={colors.textMuted}
                   autoCapitalize="none"
-                  keyboardType="email-address"
-                  autoComplete="email"
+                  autoComplete="username"
                   style={styles.input}
                 />
               </View>

@@ -1,5 +1,5 @@
 import { Link } from 'expo-router';
-import { AtSign, Eye, EyeOff, Lock, Mail, User } from 'lucide-react-native';
+import { AtSign, Eye, EyeOff, Lock, Mail, Smartphone, User } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -28,16 +28,20 @@ export default function RegisterScreen() {
   const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [phoneCode, setPhoneCode] = useState('');
+  const [phoneOtpPending, setPhoneOtpPending] = useState(false);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
+  const [resendLoading, setResendLoading] = useState(false);
 
   const handleRegister = async () => {
     const cleanUsername = username.trim().toLowerCase().replace(/[^a-z0-9._]/g, '');
-    if (!cleanUsername || !email.trim() || password.length < 6) {
-      setError('Informe um @usuário válido, e-mail e senha com pelo menos 6 caracteres.');
+    if (!cleanUsername || !email.trim() || !/^\+[1-9]\d{7,14}$/.test(phone.trim()) || password.length < 6) {
+      setError('Informe usuário, e-mail, celular no formato +55... e senha com pelo menos 6 caracteres.');
       return;
     }
 
@@ -47,19 +51,52 @@ export default function RegisterScreen() {
     try {
       const profile = await authService.signUp({
         email,
+        phone,
         password,
         username: cleanUsername,
         displayName: displayName.trim() || cleanUsername,
       });
 
       if (!profile) {
-        setInfoMessage('Conta criada! Verifique seu e-mail para confirmar o cadastro.');
+        setPhoneOtpPending(true);
+        setInfoMessage(`Enviamos um código SMS para ${phone}. Confirme o número para criar sua conta.`);
         return;
       }
 
       await refreshProfile();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível criar a conta.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendPhoneCode = async () => {
+    setResendLoading(true);
+    setError(null);
+    try {
+      await authService.resendPhoneSignupCode(phone);
+      setInfoMessage(`Enviamos outro código SMS para ${phone}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível reenviar o código.');
+    } finally {
+      setResendLoading(false);
+    }
+  };
+
+  const handleVerifyPhone = async () => {
+    if (!phoneCode.trim()) {
+      setError('Digite o código recebido por SMS.');
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      await authService.verifyPhoneSignup(phone, phoneCode, email);
+      setInfoMessage('Celular confirmado. Verifique seu e-mail para confirmar o endereço.');
+      await refreshProfile();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível confirmar o celular.');
     } finally {
       setLoading(false);
     }
@@ -97,6 +134,26 @@ export default function RegisterScreen() {
             ) : null}
 
             <View style={styles.form}>
+              {phoneOtpPending ? (
+                <>
+                  <TextInput
+                    value={phoneCode}
+                    onChangeText={setPhoneCode}
+                    placeholder="Código recebido por SMS"
+                    placeholderTextColor={colors.textMuted}
+                    keyboardType="number-pad"
+                    autoComplete="sms-otp"
+                    style={styles.otpInput}
+                  />
+                  <Pressable onPress={handleVerifyPhone} disabled={loading} style={styles.primaryBtn}>
+                    {loading ? <ActivityIndicator color={colors.white} /> : <Text style={styles.primaryBtnText}>Confirmar celular</Text>}
+                  </Pressable>
+                  <Pressable onPress={handleResendPhoneCode} disabled={resendLoading} style={styles.resendBtn}>
+                    {resendLoading ? <ActivityIndicator size="small" color={colors.accent} /> : <Text style={styles.resendText}>Reenviar código</Text>}
+                  </Pressable>
+                </>
+              ) : (
+                <>
               <View style={styles.inputWrap}>
                 <User size={18} color={colors.textMuted} />
                 <TextInput
@@ -135,6 +192,20 @@ export default function RegisterScreen() {
               </View>
 
               <View style={styles.inputWrap}>
+                <Smartphone size={18} color={colors.textMuted} />
+                <TextInput
+                  value={phone}
+                  onChangeText={setPhone}
+                  placeholder="Celular com código do país (+55...)"
+                  placeholderTextColor={colors.textMuted}
+                  autoCapitalize="none"
+                  keyboardType="phone-pad"
+                  autoComplete="tel"
+                  style={styles.input}
+                />
+              </View>
+
+              <View style={styles.inputWrap}>
                 <Lock size={18} color={colors.textMuted} />
                 <TextInput
                   value={password}
@@ -168,6 +239,8 @@ export default function RegisterScreen() {
                   <Text style={styles.primaryBtnText}>Cadastrar</Text>
                 )}
               </Pressable>
+                </>
+              )}
             </View>
 
             <SocialAuthSection onError={(msg) => setError(msg || null)} />
@@ -268,6 +341,20 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     fontSize: typography.fontSize.md,
   },
+  otpInput: {
+    height: 48,
+    backgroundColor: '#101014',
+    borderWidth: 1,
+    borderColor: '#303039',
+    borderRadius: 8,
+    paddingHorizontal: spacing.md,
+    color: colors.textPrimary,
+    fontSize: typography.fontSize.md,
+    textAlign: 'center',
+    letterSpacing: 4,
+  },
+  resendBtn: { minHeight: 40, alignItems: 'center', justifyContent: 'center' },
+  resendText: { color: colors.accent, fontSize: typography.fontSize.sm, fontWeight: typography.fontWeight.semibold },
   primaryBtn: {
     height: 48,
     borderRadius: radius.md,

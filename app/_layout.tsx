@@ -26,10 +26,11 @@ function RootNavigator() {
     if (loading) return;
 
     const inAuthGroup = segments[0] === '(auth)' || segments[0] === 'auth';
+    const isPasswordRecovery = segments[0] === 'auth' && String(segments[1]) === 'reset-password';
 
     if (!profile && !inAuthGroup) {
       router.replace('/(auth)/login');
-    } else if (profile && inAuthGroup) {
+    } else if (profile && inAuthGroup && !isPasswordRecovery) {
       router.replace('/(tabs)');
     }
   }, [loading, profile, router, segments]);
@@ -51,6 +52,7 @@ function RootNavigator() {
     >
       <Stack.Screen name="(auth)" options={{ headerShown: false }} />
       <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
+      <Stack.Screen name="auth/reset-password" options={{ headerShown: false }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="radar" options={{ headerShown: false }} />
       <Stack.Screen name="communities" options={{ headerShown: false }} />
