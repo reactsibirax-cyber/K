@@ -1,13 +1,15 @@
 import { useRouter } from 'expo-router';
-import { Bell, PlusSquare, Sparkles } from 'lucide-react-native';
+import { Bell, Camera, Sparkles } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -23,6 +25,8 @@ const PAGE_SIZE = 10;
 
 export default function FeedScreen() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const isWideWeb = Platform.OS === 'web' && width >= 900;
 
   const [posts, setPosts] = useState<Post[]>([]);
   const [page, setPage] = useState(0);
@@ -139,7 +143,7 @@ export default function FeedScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <View style={styles.centeredShell}>
+        <View style={[styles.centeredShell, isWideWeb && styles.centeredShellWide]}>
         {/* Header fixo da marca K */}
         <View style={styles.header}>
           <KLogo size={40} />
@@ -160,11 +164,12 @@ export default function FeedScreen() {
               <Sparkles size={20} color={colors.closeFriends} />
             </Pressable>
             <Pressable
-              onPress={() => router.push('/(tabs)/create')}
+              onPress={() => router.push('/create-story')}
               hitSlop={8}
               style={styles.headerIconBtn}
+              accessibilityLabel="Criar story com a câmera"
             >
-              <PlusSquare size={22} color={colors.textPrimary} />
+              <Camera size={21} color={colors.textPrimary} />
             </Pressable>
           </View>
         </View>
@@ -250,6 +255,7 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
     backgroundColor: colors.background,
   },
+  centeredShellWide: { maxWidth: 740, borderLeftWidth: 1, borderRightWidth: 1 },
   header: {
     height: layout.headerHeight,
     paddingHorizontal: spacing.lg,

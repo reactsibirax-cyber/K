@@ -12,16 +12,19 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { KLogo } from '@/src/components/KLogo';
+import { AuthDesktopShowcase, AuthMobileBrand } from '@/src/components/AuthVisual';
 import { SocialAuthSection } from '@/src/components/SocialAuthSection';
 import { useAuth } from '@/src/context/AuthContext';
 import { authService } from '@/src/services/authService';
 import { colors, radius, spacing, typography } from '@/src/theme/tokens';
 
 export default function LoginScreen() {
+  const { width } = useWindowDimensions();
+  const isWideWeb = Platform.OS === 'web' && width >= 900;
   const { isDemoMode, refreshProfile } = useAuth();
   const [intro] = useState(() => new Animated.Value(0));
   useEffect(() => { Animated.timing(intro, { toValue: 1, duration: 520, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(); }, [intro]);
@@ -94,18 +97,21 @@ export default function LoginScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.flex}
       >
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-        >
-          <Animated.View style={[styles.card, { opacity: intro, transform: [{ translateY: intro.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }] }]}>
-            <View style={styles.brandHeader}>
-              <KLogo size={48} />
-              <Text style={styles.title}>Entrar no K</Text>
-              <Text style={styles.subtitle}>
-                Conecte-se ao seu círculo, stories e momentos com quem importa.
-              </Text>
-            </View>
+        <View style={[styles.stage, isWideWeb && styles.stageWide]}>
+          {!isWideWeb ? <><View pointerEvents="none" style={styles.mobileGlowTop} /><View pointerEvents="none" style={styles.mobileGlowBottom} /></> : null}
+          {isWideWeb ? <AuthDesktopShowcase /> : null}
+          <ScrollView
+            style={[styles.formPane, isWideWeb && styles.formPaneWide]}
+            contentContainerStyle={styles.formScroll}
+            keyboardShouldPersistTaps="handled"
+          >
+          <Animated.View style={[styles.card, isWideWeb && styles.cardWide, { opacity: intro, transform: [{ translateY: intro.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }] }]}>
+            {isWideWeb ? (
+              <View style={styles.desktopHeading}>
+                <Text style={styles.desktopTitle}>Entrar no K</Text>
+                <Text style={styles.subtitle}>Conecte-se e compartilhe histórias.</Text>
+              </View>
+            ) : <AuthMobileBrand subtitle="Conecte-se com o mundo" />}
 
             {error ? (
               <View style={styles.errorBox}>
@@ -211,7 +217,8 @@ export default function LoginScreen() {
               </Link>
             </View>
           </Animated.View>
-        </ScrollView>
+          </ScrollView>
+        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -225,20 +232,24 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
-  scrollContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: spacing.lg,
-  },
+  stage: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.xl, overflow: 'hidden', backgroundColor: '#070609' },
+  stageWide: { width: '100%', maxWidth: 1500, alignSelf: 'center', flexDirection: 'row', paddingHorizontal: '5%', paddingVertical: 32, gap: 42 },
+  mobileGlowTop: { position: 'absolute', top: '9%', right: '-20%', width: 270, height: 270, borderRadius: 180, backgroundColor: 'rgba(126,34,206,0.11)' },
+  mobileGlowBottom: { position: 'absolute', bottom: '-18%', left: '-22%', width: 330, height: 280, borderRadius: 190, backgroundColor: 'rgba(147,51,234,0.16)' },
+  formPane: { flex: 1, width: '100%', maxWidth: 480 },
+  formPaneWide: { flex: 0.9, minWidth: 390, maxWidth: 480 },
+  formScroll: { flexGrow: 1, justifyContent: 'center', paddingVertical: spacing.md },
   card: {
     width: '100%',
-    maxWidth: 420,
-    backgroundColor: colors.background,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.xl,
+    maxWidth: 460,
+    backgroundColor: 'transparent',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.lg,
     gap: spacing.lg,
   },
+  cardWide: { maxWidth: 460, paddingHorizontal: 28, paddingVertical: 28, backgroundColor: '#111015', borderWidth: 1, borderColor: 'rgba(168,85,247,0.25)', borderRadius: 22, shadowColor: '#7E22CE', shadowOpacity: 0.24, shadowRadius: 28, shadowOffset: { width: 0, height: 8 } },
+  desktopHeading: { alignItems: 'center', gap: spacing.xs, marginBottom: spacing.xs },
+  desktopTitle: { color: colors.textPrimary, fontSize: 25, fontWeight: typography.fontWeight.bold },
   brandHeader: {
     alignItems: 'center',
     gap: spacing.sm,
@@ -296,10 +307,10 @@ const styles = StyleSheet.create({
   },
   inputWrap: {
     height: 48,
-    backgroundColor: "#101014",
+    backgroundColor: '#17151B',
     borderWidth: 1,
-    borderColor: "#303039",
-    borderRadius: 8,
+    borderColor: 'rgba(196,181,253,0.27)',
+    borderRadius: 12,
     paddingHorizontal: spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
@@ -311,11 +322,12 @@ const styles = StyleSheet.create({
     fontSize: typography.fontSize.md,
   },
   primaryBtn: {
-    height: 48,
-    borderRadius: radius.md,
-    backgroundColor: colors.accent,
+    height: 50,
+    borderRadius: 12,
+    backgroundColor: '#8B25E8',
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#A020F0', shadowOpacity: 0.42, shadowRadius: 13, shadowOffset: { width: 0, height: 5 },
   },
   primaryBtnText: {
     color: colors.white,

@@ -12,16 +12,19 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { KLogo } from '@/src/components/KLogo';
+import { AuthDesktopShowcase, AuthMobileBrand } from '@/src/components/AuthVisual';
 import { SocialAuthSection } from '@/src/components/SocialAuthSection';
 import { useAuth } from '@/src/context/AuthContext';
 import { authService } from '@/src/services/authService';
 import { colors, radius, spacing, typography } from '@/src/theme/tokens';
 
 export default function RegisterScreen() {
+  const { width } = useWindowDimensions();
+  const isWideWeb = Platform.OS === 'web' && width >= 900;
   const { refreshProfile } = useAuth();
   const [intro] = useState(() => new Animated.Value(0));
   useEffect(() => { Animated.timing(intro, { toValue: 1, duration: 520, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(); }, [intro]);
@@ -108,17 +111,18 @@ export default function RegisterScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.flex}
       >
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-        >
-          <Animated.View style={[styles.card, { opacity: intro, transform: [{ translateY: intro.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }] }]}>
+        <View style={[styles.stage, isWideWeb && styles.stageWide]}>
+          {!isWideWeb ? <><View pointerEvents="none" style={styles.mobileGlowTop} /><View pointerEvents="none" style={styles.mobileGlowBottom} /></> : null}
+          {isWideWeb ? <AuthDesktopShowcase /> : null}
+          <ScrollView style={[styles.formPane, isWideWeb && styles.formPaneWide]} contentContainerStyle={[styles.scrollContent, isWideWeb && styles.scrollContentWide]} keyboardShouldPersistTaps="handled">
+          <Animated.View style={[styles.card, isWideWeb && styles.cardWide, { opacity: intro, transform: [{ translateY: intro.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }] }]}>
             <View style={styles.brandHeader}>
-              <KLogo size={44} />
-              <Text style={styles.title}>Criar conta no K</Text>
-              <Text style={styles.subtitle}>
-                Escolha seu @usuário e comece a compartilhar momentos.
-              </Text>
+              {isWideWeb ? (
+                <>
+                  <Text style={styles.title}>Criar conta no K</Text>
+                  <Text style={styles.subtitle}>Seu espaço para se conectar e compartilhar.</Text>
+                </>
+              ) : <AuthMobileBrand subtitle="Conecte-se com o mundo" />}
             </View>
 
             {error ? (
@@ -254,7 +258,8 @@ export default function RegisterScreen() {
               </Link>
             </View>
           </Animated.View>
-        </ScrollView>
+          </ScrollView>
+        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -274,14 +279,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: spacing.lg,
   },
+  stage: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.md, overflow: 'hidden', backgroundColor: '#070609' },
+  stageWide: { width: '100%', maxWidth: 1500, alignSelf: 'center', flexDirection: 'row', paddingHorizontal: '5%', paddingVertical: 28, gap: 38 },
+  mobileGlowTop: { position: 'absolute', top: '8%', right: '-20%', width: 270, height: 270, borderRadius: 180, backgroundColor: 'rgba(126,34,206,0.11)' },
+  mobileGlowBottom: { position: 'absolute', bottom: '-18%', left: '-22%', width: 330, height: 280, borderRadius: 190, backgroundColor: 'rgba(147,51,234,0.16)' },
+  formPane: { flex: 1, width: '100%', maxWidth: 480 },
+  formPaneWide: { flex: 0.9, minWidth: 390, maxWidth: 480 },
+  scrollContentWide: { width: '100%', maxWidth: 460, padding: 0 },
   card: {
     width: '100%',
     maxWidth: 420,
-    backgroundColor: colors.background,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.xl,
+    backgroundColor: 'transparent',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.lg,
     gap: spacing.lg,
   },
+  cardWide: { maxWidth: 460, paddingHorizontal: 28, paddingVertical: 24, backgroundColor: '#111015', borderWidth: 1, borderColor: 'rgba(168,85,247,0.25)', borderRadius: 22, shadowColor: '#7E22CE', shadowOpacity: 0.24, shadowRadius: 28, shadowOffset: { width: 0, height: 8 } },
+  
   brandHeader: {
     alignItems: 'center',
     gap: spacing.sm,
