@@ -10,20 +10,7 @@ import {
 } from '@/src/services/serviceHelpers';
 import type { Profile } from '@/src/types/database';
 
-export type OAuthProvider = 'google' | 'apple' | 'facebook';
-
-export interface SignUpParams {
-  email: string;
-  phone: string;
-  password: string;
-  username: string;
-  displayName?: string;
-}
-
-export interface SignInParams {
-  identifier: string;
-  password: string;
-}
+export type OAuthProvider = 'google' | 'apple';
 
 export interface UpdateProfileParams {
   username?: string;
@@ -37,7 +24,7 @@ let demoSignedIn = true;
 
 function getOAuthRedirectUrl(): string {
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
-    return window.location.origin;
+    return `${window.location.origin}/auth/callback`;
   }
   return Linking.createURL('auth/callback');
 }
@@ -58,84 +45,6 @@ function extractOAuthError(url: string, queryParams: Record<string, unknown> | n
 }
 
 export const authService = {
-  async signUp({ email, phone, password, username, displayName }: SignUpParams): Promise<Profile | null> {
-    if (!isSupabaseConfigured) {
-      demoSignedIn = true;
-      const base = demoProfiles[DEMO_CURRENT_USER_ID];
-      const updated: Profile = {
-        ...base,
-        username: username.trim().toLowerCase() || base.username,
-        display_name: displayName?.trim() || username.trim() || base.display_name,
-        updated_at: new Date().toISOString(),
-      };
-      demoProfiles[DEMO_CURRENT_USER_ID] = updated;
-      return updated;
-    }
-
-    if (!/^\+[1-9]\d{7,14}$/.test(phone.trim())) {
-      throw new Error('Informe o celular no formato internacional, por exemplo +5511999999999.');
-    }
-
-    const { data, error } = await supabase.auth.signUp({
-      phone: phone.trim(),
-      password,
-      options: {
-        data: {
-          username: username.trim().toLowerCase(),
-          display_name: displayName?.trim() || username.trim(),
-          recovery_email: email.trim().toLowerCase(),
-        },
-      },
-    });
-
-    assertNoError(error, 'Não foi possível criar a conta.');
-    if (!data.user) return null;
-
-    return authService.getCurrentProfile();
-  },
-
-  async signIn({ identifier, password }: SignInParams): Promise<Profile | null> {
-    if (!isSupabaseConfigured) {
-      demoSignedIn = true;
-      return demoProfiles[DEMO_CURRENT_USER_ID];
-    }
-
-    const value = identifier.trim();
-    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
-    const isPhone = /^\+?[\d\s().-]{8,}$/.test(value);
-    if (isEmail) {
-      const { error } = await supabase.auth.signInWithPassword({ email: value, password });
-      assertNoError(error, 'Não foi possível entrar. Confira os dados e tente novamente.');
-    } else if (isPhone) {
-      const { error } = await supabase.auth.signInWithPassword({ phone: value.replace(/[\s().-]/g, ''), password });
-      assertNoError(error, 'Não foi possível entrar. Confira os dados e tente novamente.');
-    } else {
-      const username = value.replace(/^@/, '').toLowerCase();
-      const { data, error } = await supabase.functions.invoke('username-login', {
-        body: { username, password },
-      });
-      assertNoError(error, 'Não foi possível entrar. Confira os dados e tente novamente.');
-      if (!data?.session) throw new Error('Não foi possível entrar. Confira os dados e tente novamente.');
-      const { error: sessionError } = await supabase.auth.setSession(data.session);
-      assertNoError(sessionError, 'Não foi possível concluir o acesso.');
-    }
-
-    return authService.getCurrentProfile();
-  },
-
-  async verifyPhoneSignup(phone: string, token: string, email: string): Promise<Profile | null> {
-    const { error } = await supabase.auth.verifyOtp({ phone: phone.trim(), token: token.trim(), type: 'sms' });
-    assertNoError(error, 'Código SMS inválido ou expirado.');
-    const { error: emailError } = await supabase.auth.updateUser({ email: email.trim().toLowerCase() });
-    assertNoError(emailError, 'Telefone confirmado. Não foi possível vincular o e-mail; tente novamente nas configurações da conta.');
-    return authService.getCurrentProfile();
-  },
-
-  async resendPhoneSignupCode(phone: string): Promise<void> {
-    const { error } = await supabase.auth.resend({ type: 'sms', phone: phone.trim() });
-    assertNoError(error, 'Não foi possível reenviar o código SMS. Aguarde um pouco e tente novamente.');
-  },
-
   async signInWithOAuth(provider: OAuthProvider): Promise<Profile | null> {
     if (!isSupabaseConfigured) {
       demoSignedIn = true;
@@ -147,7 +56,7 @@ export const authService = {
         throw new Error('Autenticação OAuth na Web requer um ambiente de navegador.');
       }
       // Origem web: `detectSessionInUrl` (lib/supabase.ts) conclui a sessão no retorno.
-      const redirectTo = window.location.origin;
+      const redirectTo = getOAuthRedirectUrl();
       const { error } = await supabase.auth.signInWithOAuth({
         provider,
         options: { redirectTo },
@@ -203,86 +112,6 @@ export const authService = {
     }
 
     return authService.getCurrentProfile();
-  },
-
-  async signInWithPhoneOtp(phone: string): Promise<void> {
-    if (!isSupabaseConfigured) {
-      return;
-    }
-
-    const { error } = await supabase.auth.signInWithOtp({
-      phone: phone.trim(),
-    });
-    assertNoError(error, 'Não foi possível enviar o código SMS.');
-  },
-
-  async sendPasswordResetOtp(phone: string): Promise<void> {
-    if (!/^\+[1-9]\d{7,14}$/.test(phone.trim())) {
-      throw new Error('Informe o celular vinculado no formato internacional, como +5511999999999.');
-    }
-    const { error } = await supabase.auth.signInWithOtp({
-      phone: phone.trim(),
-      options: { shouldCreateUser: false },
-    });
-    assertNoError(error, 'Não foi possível enviar o código. Confira se o celular está confirmado na conta.');
-  },
-
-  async verifyPasswordResetOtp(phone: string, token: string): Promise<void> {
-    const { error } = await supabase.auth.verifyOtp({
-      phone: phone.trim(),
-      token: token.trim(),
-      type: 'sms',
-    });
-    assertNoError(error, 'Código SMS inválido ou expirado.');
-  },
-
-  async verifyPhoneOtp(phone: string, token: string): Promise<Profile | null> {
-    if (!isSupabaseConfigured) {
-      demoSignedIn = true;
-      return demoProfiles[DEMO_CURRENT_USER_ID];
-    }
-
-    const { error } = await supabase.auth.verifyOtp({
-      phone: phone.trim(),
-      token: token.trim(),
-      type: 'sms',
-    });
-    assertNoError(error, 'Código de verificação inválido.');
-
-    return authService.getCurrentProfile();
-  },
-
-  async resetPassword(email: string): Promise<void> {
-    if (!email?.trim()) {
-      throw new Error('Informe um e-mail válido para recuperação de senha.');
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      throw new Error('A recuperação é feita pelo e-mail da conta. Informe um e-mail válido.');
-    }
-
-    if (!isSupabaseConfigured) {
-      return;
-    }
-
-    const redirectTo =
-      Platform.OS === 'web' && typeof window !== 'undefined'
-        ? `${window.location.origin}/auth/reset-password`
-        : Linking.createURL('auth/reset-password');
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo });
-    assertNoError(error, 'Não foi possível enviar o e-mail de recuperação de senha.');
-  },
-
-  async updatePassword(newPassword: string): Promise<void> {
-    if (!newPassword) {
-      throw new Error('Informe a nova senha.');
-    }
-
-    if (!isSupabaseConfigured) {
-      return;
-    }
-
-    const { error } = await supabase.auth.updateUser({ password: newPassword });
-    assertNoError(error, 'Não foi possível atualizar a senha.');
   },
 
   async signOut(): Promise<void> {

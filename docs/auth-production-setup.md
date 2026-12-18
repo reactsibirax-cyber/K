@@ -1,27 +1,34 @@
-# Login and recovery setup
+# Configurar entrada com Google e Apple
 
-## Password reset
+O cadastro e a entrada no K usam os mesmos botões OAuth: Google ou Apple (Conta Apple/iCloud). O Supabase cria o usuário na primeira autorização e reutiliza a conta nas próximas entradas. O perfil do K é criado pelo gatilho `on_auth_user_created` da migração inicial.
 
-The app now sends reset emails back to `/auth/reset-password` on the deployed web domain. In Supabase **Authentication → URL Configuration**:
+## Supabase
 
-- Set **Site URL** to `https://corvok.netlify.app`.
-- Add the exact redirect `https://corvok.netlify.app/auth/reset-password`.
-- Add `https://corvok.netlify.app/**` for web OAuth and the production deep links `k://auth/callback` and `k://auth/reset-password` if publishing the native app.
+1. Abra **Authentication → URL Configuration**.
+2. Defina **Site URL** como `https://corvok.netlify.app`.
+3. Em **Redirect URLs**, adicione `https://corvok.netlify.app/auth/callback` e `https://corvok.netlify.app/**`.
+4. Em **Authentication → Providers**, ative Google e Apple depois de configurar as credenciais de cada um.
+5. Desative **Phone** se não quiser habilitar autenticação por SMS no projeto.
 
-The hosting service must serve the Expo SPA for `/auth/reset-password` (SPA fallback to `index.html`). If the email still opens an unavailable address, compare the link's hostname with the deployed Site URL; do not share the full tokenized link.
+O projeto local envia o navegador de volta para `https://corvok.netlify.app/auth/callback`. A publicação atualizada do site é necessária para o fluxo novo funcionar na versão online.
 
-## Google, Apple, and Facebook
+## Google
 
-These providers require their own developer-console client credentials. In Supabase **Authentication → Providers**, enable each provider and enter its Client ID and Client Secret. In the provider's developer console, register the Supabase callback URL shown on that Supabase provider page. In Supabase URL Configuration, allow the production K origin and the app's callback links above. The callback URL given to Google/Apple/Facebook is the Supabase `/auth/v1/callback`; the app redirect is a separate setting.
+1. No Google Cloud Console, crie um OAuth Client do tipo **Web application**.
+2. Adicione `https://corvok.netlify.app` como origem JavaScript autorizada.
+3. Em URI de redirecionamento autorizado, cole o callback Supabase exibido na configuração do provedor Google. O formato é `https://<project-ref>.supabase.co/auth/v1/callback`.
+4. Copie o Client ID e o Client Secret para **Supabase → Authentication → Providers → Google** e salve.
 
-No provider credentials are stored in the app bundle. Until each provider is enabled and configured, its button cannot sign users in.
+Se o consentimento OAuth estiver em modo de teste, adicione seu e-mail como usuário de teste no Google Cloud Console.
 
-## Phone and username sign-in
+## Apple / iCloud
 
-- Enable Phone Auth and **Confirm phone** in Supabase Auth settings, then configure a supported SMS provider and test it with a test phone number first. New password accounts register with a phone and must enter the SMS code.
-- After SMS verification, the app links the submitted email. The user must confirm that email if the project's email-confirmation setting requires it.
-- The username resolver is an Edge Function. Apply `supabase/migrations/009_username_login.sql`, then deploy it with `supabase functions deploy username-login --no-verify-jwt`. The function uses Supabase's server environment and service key only on the server; never add that key to `EXPO_PUBLIC_*` variables.
-- Phone/password sign-in uses Supabase Auth directly; username/password sign-in uses the Edge Function; email/password remains supported.
-- On the login screen, entering a confirmed phone number and choosing **Esqueceu sua senha?** opens phone recovery: Supabase sends an SMS OTP (without creating a new account), then the user chooses a new password in K. Configure a working SMS provider and keep phone confirmation enabled.
+Para oferecer “Continuar com Apple” pelo navegador, no Apple Developer crie um **App ID** com Sign in with Apple ativado e um **Services ID** associado a ele. No Services ID, cadastre o domínio `corvok.netlify.app` e como Return URL o callback Supabase mostrado no painel do provedor, no formato `https://<project-ref>.supabase.co/auth/v1/callback`. Crie uma chave Sign in with Apple e, no provedor Apple do Supabase, informe o Services ID (Client ID), Team ID, Key ID e o segredo gerado com o arquivo `.p8`. A chave privada deve ficar somente no Apple Developer/Supabase, nunca no app. O segredo Apple expira e precisa ser renovado periodicamente; acompanhe a validade indicada pelo painel. Não use o Client ID do Google. [Passos oficiais da Apple](https://developer.apple.com/help/account/capabilities/configure-sign-in-with-apple-for-the-web/).
 
-Social-provider signup currently follows the provider's OAuth flow and does not collect a phone as part of that flow. A verified phone-onboarding step for those accounts can be added after provider credentials are available.
+## Recuperação de acesso
+
+Como o K não cria senha própria, o usuário recupera o acesso pela conta Google ou Apple. Use a recuperação de conta do respectivo provedor. O K não envia códigos SMS nem e-mails de redefinição de senha.
+
+## Segurança
+
+Nunca coloque Client Secret, chave `service_role` ou outros segredos em `EXPO_PUBLIC_*`, no aplicativo ou no repositório. As credenciais OAuth do provedor são guardadas apenas no painel do Supabase. A URL de retorno do Google/Apple é o callback Supabase; a URL de retorno do Supabase para o app K é uma configuração separada.
