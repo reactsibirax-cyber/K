@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AuthDesktopShowcase, AuthMobileBrand } from '@/src/components/AuthVisual';
+import { CredentialsAuthForm } from '@/src/components/CredentialsAuthForm';
 import { SocialAuthSection } from '@/src/components/SocialAuthSection';
 import { colors, radius, spacing, typography } from '@/src/theme/tokens';
 
@@ -23,6 +24,7 @@ export default function RegisterScreen() {
               {isWideWeb ? <><Text style={styles.title}>Criar conta no K</Text><Text style={styles.subtitle}>Seu espaço para se conectar e compartilhar.</Text></> : <AuthMobileBrand subtitle="Conecte-se com o mundo" />}
             </View>
             {error ? <View style={styles.errorBox}><Text style={styles.errorText}>{error}</Text></View> : null}
+            <CredentialsAuthForm mode="register" onError={setError} />
             <SocialAuthSection onError={setError} />
             <View style={styles.footer}>
               <Text style={styles.footerText}>Já possui conta?</Text>

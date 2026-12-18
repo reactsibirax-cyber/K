@@ -11,7 +11,6 @@ import {
   Link as LinkIcon,
   MessageCircle,
   Pencil,
-  Sparkles,
   ShieldOff,
   UserCheck,
   UserPlus,
@@ -164,13 +163,16 @@ export function ProfileView({ userId, showBackButton = false }: ProfileViewProps
   }, [isOwnProfile, targetUserId]);
 
   useEffect(() => {
-    loadData();
+    void Promise.resolve().then(loadData);
   }, [loadData]);
 
   useEffect(() => {
-    if (isOwnProfile && currentProfile) {
-      setProfile(currentProfile);
-    }
+    if (!isOwnProfile || !currentProfile) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) setProfile(currentProfile);
+    });
+    return () => { active = false; };
   }, [currentProfile, isOwnProfile]);
 
   const handleRefresh = async () => {
@@ -420,13 +422,16 @@ export function ProfileView({ userId, showBackButton = false }: ProfileViewProps
               <Pencil size={15} color={colors.textPrimary} />
               <Text style={styles.secondaryBtnText}>Editar perfil</Text>
             </Pressable>
-            <Pressable
-              onPress={() => router.push('/close-friends')}
-              style={({ pressed }) => [styles.closeFriendsBtn, pressed && { opacity: 0.8 }]}
-            >
-              <Sparkles size={15} color={colors.closeFriends} />
-              <Text style={styles.closeFriendsBtnText}>Close Friends</Text>
-            </Pressable>
+            <ProfileActionMenu
+              onBlock={handleBlockToggle}
+              onRequestVerification={() => router.push('/verification-request' as never)}
+              isOwnProfile
+              isVerified={Boolean(profile?.is_verified)}
+              following={false}
+              mutualFollow={false}
+              reportBackendReady={true}
+              closeFriendsMutualFollowPolicyReady={true}
+            />
           </View>
         ) : (
           <View style={styles.actionsRow}>
@@ -450,11 +455,13 @@ export function ProfileView({ userId, showBackButton = false }: ProfileViewProps
                 </>
               )}
             </Pressable>
-            {isMutualFollow ? (
+            {!isBlocked ? (
               <ProfileActionMenu
                 onBlock={handleBlockToggle}
                 onReport={() => setReportModalVisible(true)}
                 onAddCloseFriend={handleAddCloseFriend}
+                onUnfollow={() => { void handleFollowToggle(); }}
+                following={isFollowing}
                 mutualFollow={isMutualFollow}
                 reportBackendReady={true}
                 closeFriendsMutualFollowPolicyReady={true}
@@ -498,7 +505,7 @@ export function ProfileView({ userId, showBackButton = false }: ProfileViewProps
           </View>
 
           <View style={styles.headerRight}>
-            {isOwnProfile ? <AccountSettingsButton /> : !isMutualFollow ? (
+            {isOwnProfile ? <AccountSettingsButton /> : isBlocked ? (
               <Pressable onPress={handleBlockToggle} hitSlop={8} style={styles.iconBtn} accessibilityLabel={isBlocked ? "Desbloquear usuário" : "Bloquear usuário"}>
                 {isBlocked ? <ShieldOff size={20} color={colors.closeFriends} /> : <Ban size={20} color={colors.danger} />}
               </Pressable>

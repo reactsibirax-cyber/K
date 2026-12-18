@@ -1,0 +1,2 @@
+[functions.verification-document-cleanup]
+verify_jwt = false

@@ -1,9 +1,11 @@
 import { Link } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AuthDesktopShowcase, AuthMobileBrand } from '@/src/components/AuthVisual';
+import { CredentialsAuthForm } from '@/src/components/CredentialsAuthForm';
 import { SocialAuthSection } from '@/src/components/SocialAuthSection';
+import { getRememberSession, setRememberSession } from '@/src/lib/supabase';
 import { colors, radius, spacing, typography } from '@/src/theme/tokens';
 
 export default function LoginScreen() {
@@ -12,6 +14,8 @@ export default function LoginScreen() {
   const [intro] = useState(() => new Animated.Value(0));
   React.useEffect(() => { Animated.timing(intro, { toValue: 1, duration: 520, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(); }, [intro]);
   const [error, setError] = useState<string | null>(null);
+  const [rememberMe, setRememberMe] = useState(true);
+  useEffect(() => { void getRememberSession().then(setRememberMe); }, []);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -21,7 +25,8 @@ export default function LoginScreen() {
           <Animated.View style={[styles.card, isWideWeb && styles.cardWide, { opacity: intro, transform: [{ translateY: intro.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }] }]}>
             {isWideWeb ? <View style={styles.heading}><Text style={styles.title}>Entrar no K</Text><Text style={styles.subtitle}>Conecte-se e compartilhe histórias.</Text></View> : <AuthMobileBrand subtitle="Conecte-se com o mundo" />}
             {error ? <View style={styles.errorBox}><Text style={styles.errorText}>{error}</Text></View> : null}
-            <SocialAuthSection onError={setError} />
+            <CredentialsAuthForm mode="login" onError={setError} rememberMe={rememberMe} onRememberMeChange={(value) => { setRememberMe(value); void setRememberSession(value); }} />
+            <SocialAuthSection onError={setError} rememberMe={rememberMe} />
             <View style={styles.footer}>
               <Text style={styles.footerText}>Ainda não tem conta?</Text>
               <Link href="/(auth)/register" asChild><Pressable hitSlop={8}><Text style={styles.footerLink}>Criar conta</Text></Pressable></Link>

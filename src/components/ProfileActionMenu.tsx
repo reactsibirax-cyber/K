@@ -1,4 +1,4 @@
-import { ChevronDown, Flag, UserRoundX, UsersRound } from 'lucide-react-native';
+import { BadgeCheck, ChevronDown, Flag, UserMinus, UserRoundX, UsersRound } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, radius, spacing, typography } from '@/src/theme/tokens';
@@ -7,16 +7,40 @@ interface Props {
   onBlock: () => void;
   onReport?: () => void;
   onAddCloseFriend?: () => void;
+  onUnfollow?: () => void;
+  onRequestVerification?: () => void;
+  isOwnProfile?: boolean;
+  isVerified?: boolean;
+  following?: boolean;
   mutualFollow: boolean;
   reportBackendReady: boolean;
   closeFriendsMutualFollowPolicyReady: boolean;
 }
 
-/** Only shown for reciprocal follows; unavailable server-gated actions stay disabled. */
-export function ProfileActionMenu({ onBlock, onReport, onAddCloseFriend, mutualFollow, reportBackendReady, closeFriendsMutualFollowPolicyReady }: Props) {
+/** Actions for a profile; Close Friends is only offered after a mutual follow. */
+export function ProfileActionMenu({
+  onBlock,
+  onReport,
+  onAddCloseFriend,
+  onUnfollow,
+  onRequestVerification,
+  isOwnProfile = false,
+  isVerified = false,
+  following = false,
+  mutualFollow,
+  reportBackendReady,
+  closeFriendsMutualFollowPolicyReady,
+}: Props) {
   const [open, setOpen] = useState(false);
   const reportDisabled = !reportBackendReady || !onReport;
-  const closeFriendsDisabled = !mutualFollow || !closeFriendsMutualFollowPolicyReady || !onAddCloseFriend;
+  const canAddCloseFriend = !isOwnProfile && following && mutualFollow && closeFriendsMutualFollowPolicyReady && Boolean(onAddCloseFriend);
+  const requestVerification = isOwnProfile && !isVerified && Boolean(onRequestVerification);
+
+  const runAction = (action?: () => void) => {
+    setOpen(false);
+    action?.();
+  };
+
   return (
     <View>
       <Pressable accessibilityRole="button" accessibilityLabel="Mais ações do perfil" accessibilityState={{ expanded: open }} onPress={() => setOpen(true)} style={styles.trigger}>
@@ -26,15 +50,31 @@ export function ProfileActionMenu({ onBlock, onReport, onAddCloseFriend, mutualF
         <View style={styles.overlay}>
           <Pressable accessibilityRole="button" accessibilityLabel="Fechar menu" style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
           <View style={styles.menu}>
-            <Pressable accessibilityRole="button" style={styles.item} onPress={() => { setOpen(false); onBlock(); }}>
-              <UserRoundX size={16} color={colors.danger} /><Text style={styles.danger}>Bloquear</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityState={{ disabled: reportDisabled }} accessibilityHint={reportDisabled ? 'Denúncias serão habilitadas após a proteção do backend.' : undefined} disabled={reportDisabled} style={[styles.item, reportDisabled && styles.disabled]} onPress={() => { setOpen(false); onReport?.(); }}>
-              <Flag size={16} color={reportDisabled ? colors.textMuted : colors.textPrimary} /><Text style={styles.label}>Denunciar</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityState={{ disabled: closeFriendsDisabled }} accessibilityHint={closeFriendsDisabled ? 'Adicionar exige follow recíproco protegido pelo servidor.' : undefined} disabled={closeFriendsDisabled} style={[styles.item, closeFriendsDisabled && styles.disabled]} onPress={() => { setOpen(false); onAddCloseFriend?.(); }}>
-              <UsersRound size={16} color={colors.closeFriends} /><Text style={styles.label}>Adicionar aos Amigos Próximos</Text>
-            </Pressable>
+            {requestVerification ? (
+              <Pressable accessibilityRole="button" style={styles.item} onPress={() => runAction(onRequestVerification)}>
+                <BadgeCheck size={16} color={colors.accent} /><Text style={styles.label}>Solicitar selo de verificado</Text>
+              </Pressable>
+            ) : null}
+            {!isOwnProfile && following && onUnfollow ? (
+              <Pressable accessibilityRole="button" style={styles.item} onPress={() => runAction(onUnfollow)}>
+                <UserMinus size={16} color={colors.textPrimary} /><Text style={styles.label}>Deixar de seguir</Text>
+              </Pressable>
+            ) : null}
+            {canAddCloseFriend ? (
+              <Pressable accessibilityRole="button" style={styles.item} onPress={() => runAction(onAddCloseFriend)}>
+                <UsersRound size={16} color={colors.accent} /><Text style={styles.label}>Adicionar aos Amigos Próximos</Text>
+              </Pressable>
+            ) : null}
+            {!isOwnProfile ? (
+              <>
+                <Pressable accessibilityRole="button" style={styles.item} onPress={() => runAction(onBlock)}>
+                  <UserRoundX size={16} color={colors.danger} /><Text style={styles.danger}>Bloquear</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" accessibilityState={{ disabled: reportDisabled }} accessibilityHint={reportDisabled ? 'Denúncias estão indisponíveis no momento.' : undefined} disabled={reportDisabled} style={[styles.item, reportDisabled && styles.disabled]} onPress={() => runAction(onReport)}>
+                  <Flag size={16} color={reportDisabled ? colors.textMuted : colors.textPrimary} /><Text style={styles.label}>Denunciar</Text>
+                </Pressable>
+              </>
+            ) : null}
           </View>
         </View>
       </Modal>

@@ -1,7 +1,8 @@
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Film, ImagePlus, MapPin, Trash2, UploadCloud } from 'lucide-react-native';
+import { VideoView, useVideoPlayer } from 'expo-video';
+import { Camera, Film, ImagePlus, MapPin, Trash2, UploadCloud } from 'lucide-react-native';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -29,6 +30,15 @@ interface PickedMedia {
   durationSeconds: number | null;
 }
 
+function SelectedVideoPreview({ uri, style }: { uri: string; style: object }) {
+  const player = useVideoPlayer(uri, (instance) => {
+    instance.muted = true;
+    instance.loop = true;
+  });
+
+  return <VideoView player={player} style={style} contentFit="cover" nativeControls={false} />;
+}
+
 export default function CreatePostScreen() {
   const router = useRouter();
   const { quotePostId } = useLocalSearchParams<{ quotePostId?: string }>();
@@ -44,31 +54,66 @@ export default function CreatePostScreen() {
 
   const handlePickMedia = async () => {
     setError(null);
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      setError('Permita o acesso à galeria para selecionar fotos ou vídeos.');
-      return;
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images', 'videos'],
+        allowsEditing: false,
+        allowsMultipleSelection: true,
+        selectionLimit: 10,
+        quality: 0.85,
+      });
+
+      if (result.canceled || !result.assets.length) return;
+
+      const mapped: PickedMedia[] = result.assets.map((asset, idx) => ({
+        id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+        uri: asset.uri,
+        mediaType: asset.type === 'video' ? 'video' : 'image',
+        width: asset.width ?? null,
+        height: asset.height ?? null,
+        durationSeconds: asset.duration ? Math.round(asset.duration / 1000) : null,
+      }));
+
+      if (mapped.length > 10 - selectedMedia.length) {
+        setError('Você pode publicar até 10 mídias. Parte da seleção não foi adicionada.');
+      }
+      setSelectedMedia((prev) => [...prev, ...mapped].slice(0, 10));
+    } catch {
+      setError('Não foi possível abrir a galeria. Tente novamente ou confira as permissões do aparelho.');
     }
+  };
 
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images', 'videos'],
-      allowsMultipleSelection: true,
-      selectionLimit: 10,
-      quality: 0.85,
-    });
-
-    if (result.canceled || !result.assets.length) return;
-
-    const mapped: PickedMedia[] = result.assets.map((asset, idx) => ({
-      id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
-      uri: asset.uri,
-      mediaType: asset.type === 'video' ? 'video' : 'image',
-      width: asset.width ?? null,
-      height: asset.height ?? null,
-      durationSeconds: asset.duration ? Math.round(asset.duration / 1000) : null,
-    }));
-
-    setSelectedMedia((prev) => [...prev, ...mapped].slice(0, 10));
+  const handleCaptureMedia = async () => {
+    setError(null);
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        setError('Permita o acesso à câmera ou escolha uma mídia da galeria.');
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images', 'videos'],
+        allowsEditing: false,
+        quality: 0.9,
+        videoMaxDuration: 30,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+      if (selectedMedia.length >= 10) {
+        setError('O limite do carrossel é 10 mídias. Remova uma antes de capturar outra.');
+        return;
+      }
+      const asset = result.assets[0];
+      setSelectedMedia((prev) => [...prev, {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        uri: asset.uri,
+        mediaType: asset.type === 'video' ? 'video' : 'image',
+        width: asset.width ?? null,
+        height: asset.height ?? null,
+        durationSeconds: asset.duration ? Math.round(asset.duration / 1000) : null,
+      }]);
+    } catch {
+      setError('Não foi possível abrir a câmera. Você ainda pode escolher uma mídia da galeria.');
+    }
   };
 
   const handleRemoveMedia = (id: string) => {
@@ -181,21 +226,19 @@ export default function CreatePostScreen() {
             {format === 'media' ? <>
             {/* Seletor / Pré-visualização de Mídias */}
             {selectedMedia.length === 0 ? (
-              <Pressable
-                onPress={handlePickMedia}
-                style={({ pressed }) => [
-                  styles.emptyPicker,
-                  pressed && { opacity: 0.8 },
-                ]}
-              >
+              <View style={styles.emptyPicker}>
                 <View style={styles.pickerIconCircle}>
                   <ImagePlus size={30} color={colors.accent} />
                 </View>
-                <Text style={styles.pickerTitle}>Selecionar fotos ou vídeos</Text>
+                <Text style={styles.pickerTitle}>Compartilhe uma foto ou vídeo</Text>
                 <Text style={styles.pickerSubtitle}>
                   Escolha até 10 itens para criar um carrossel ou publique uma mídia única.
                 </Text>
-              </Pressable>
+                <View style={styles.mediaActions}>
+                  <Pressable onPress={() => void handleCaptureMedia()} style={styles.mediaActionButton}><Camera size={17} color={colors.white} /><Text style={styles.mediaActionText}>Câmera</Text></Pressable>
+                  <Pressable onPress={() => void handlePickMedia()} style={[styles.mediaActionButton, styles.mediaActionSecondary]}><ImagePlus size={17} color={colors.textPrimary} /><Text style={styles.mediaActionText}>Galeria</Text></Pressable>
+                </View>
+              </View>
             ) : (
               <View style={styles.mediaSection}>
                 <View style={styles.mediaSectionHeader}>
@@ -203,9 +246,10 @@ export default function CreatePostScreen() {
                     Mídias selecionadas ({selectedMedia.length}/10)
                   </Text>
                   {selectedMedia.length < 10 ? (
-                    <Pressable onPress={handlePickMedia} hitSlop={8}>
-                      <Text style={styles.addMoreText}>+ Adicionar mais</Text>
-                    </Pressable>
+                    <View style={styles.addMediaActions}>
+                      <Pressable onPress={() => void handleCaptureMedia()} hitSlop={8}><Text style={styles.addMoreText}>Câmera</Text></Pressable>
+                      <Pressable onPress={() => void handlePickMedia()} hitSlop={8}><Text style={styles.addMoreText}>+ Galeria</Text></Pressable>
+                    </View>
                   ) : null}
                 </View>
 
@@ -216,11 +260,15 @@ export default function CreatePostScreen() {
                 >
                   {selectedMedia.map((item, idx) => (
                     <View key={item.id} style={styles.previewCard}>
-                      <Image
-                        source={{ uri: item.uri }}
-                        style={styles.previewImage}
-                        contentFit="cover"
-                      />
+                      {item.mediaType === 'video' ? (
+                        <SelectedVideoPreview uri={item.uri} style={styles.previewImage} />
+                      ) : (
+                        <Image
+                          source={{ uri: item.uri }}
+                          style={styles.previewImage}
+                          contentFit="cover"
+                        />
+                      )}
                       <View style={styles.orderPill}>
                         <Text style={styles.orderPillText}>{idx + 1}</Text>
                       </View>
@@ -409,6 +457,10 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: typography.lineHeight.sm,
   },
+  mediaActions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
+  mediaActionButton: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.lg, borderRadius: radius.full, backgroundColor: colors.accent },
+  mediaActionSecondary: { backgroundColor: colors.surfaceElevated, borderWidth: 1, borderColor: colors.border },
+  mediaActionText: { color: colors.textPrimary, fontSize: typography.fontSize.sm, fontWeight: typography.fontWeight.semibold },
   mediaSection: {
     gap: spacing.sm,
   },
@@ -417,6 +469,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  addMediaActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   sectionLabel: {
     color: colors.textSecondary,
     fontSize: typography.fontSize.sm,

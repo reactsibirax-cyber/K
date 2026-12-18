@@ -1,10 +1,10 @@
 import { useRouter } from 'expo-router';
-import { Bell, Camera, MessageCircle, Sparkles } from 'lucide-react-native';
+import { Image } from 'expo-image';
+import { Bell, Send } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -25,7 +25,7 @@ const PAGE_SIZE = 10;
 export default function FeedScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const isWideWeb = Platform.OS === 'web' && width >= 900;
+  const isWideWeb = width >= 900;
 
   const [posts, setPosts] = useState<Post[]>([]);
   const [page, setPage] = useState(0);
@@ -145,16 +145,13 @@ export default function FeedScreen() {
         <View style={[styles.centeredShell, isWideWeb && styles.centeredShellWide]}>
         {/* Header fixo da marca K */}
         <View style={styles.header}>
-          <Text accessibilityRole="header" style={styles.brandMark}>K</Text>
+          <Image
+            accessibilityLabel="K"
+            source={require('../../assets/images/favicon-k.png')}
+            style={styles.brandMark}
+            contentFit="contain"
+          />
           <View style={styles.headerActions}>
-            <Pressable
-              onPress={() => router.push('/(tabs)/directs')}
-              hitSlop={8}
-              style={styles.headerIconBtn}
-              accessibilityLabel="Abrir mensagens"
-            >
-              <MessageCircle size={20} color={colors.textPrimary} />
-            </Pressable>
             <Pressable
               onPress={() => router.push('/notifications' as never)}
               hitSlop={8}
@@ -164,19 +161,12 @@ export default function FeedScreen() {
               <Bell size={20} color={colors.textPrimary} />
             </Pressable>
             <Pressable
-              onPress={() => router.push('/close-friends')}
+              onPress={() => router.push('/(tabs)/directs')}
               hitSlop={8}
               style={styles.headerIconBtn}
+              accessibilityLabel="Abrir mensagens diretas"
             >
-              <Sparkles size={20} color={colors.closeFriends} />
-            </Pressable>
-            <Pressable
-              onPress={() => router.push('/create-story')}
-              hitSlop={8}
-              style={styles.headerIconBtn}
-              accessibilityLabel="Criar story com a câmera"
-            >
-              <Camera size={21} color={colors.textPrimary} />
+              <Send size={21} color={colors.textPrimary} strokeWidth={1.8} />
             </Pressable>
           </View>
         </View>
@@ -257,12 +247,11 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: layout.maxContentWidth,
     alignSelf: 'center',
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderColor: colors.borderSubtle,
+    borderLeftWidth: 0,
+    borderRightWidth: 0,
     backgroundColor: colors.background,
   },
-  centeredShellWide: { maxWidth: 740, borderLeftWidth: 1, borderRightWidth: 1 },
+  centeredShellWide: { maxWidth: 760, borderLeftWidth: 1, borderRightWidth: 1, borderColor: colors.borderSubtle },
   header: {
     height: layout.headerHeight,
     paddingHorizontal: spacing.lg,
@@ -270,17 +259,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     borderBottomWidth: 1,
-    borderBottomColor: colors.borderSubtle,
-    backgroundColor: colors.surface,
+    borderBottomColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: colors.background,
   },
-  brandMark: { color: '#E4E4E7', fontSize: 38, lineHeight: 46, fontWeight: '900', letterSpacing: -3 },
+  brandMark: { width: 42, height: 42 },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
+    gap: spacing.lg,
   },
   headerIconBtn: {
-    padding: spacing.xs,
+    width: 38,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   centerState: {
     flex: 1,

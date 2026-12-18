@@ -2,19 +2,20 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '@/src/context/AuthContext';
 import { authService, type OAuthProvider } from '@/src/services/authService';
+import { setRememberSession } from '@/src/lib/supabase';
 import { colors, radius, spacing, typography } from '@/src/theme/tokens';
 
 interface SocialAuthSectionProps {
   onError: (message: string) => void;
+  rememberMe?: boolean;
 }
 
 const OAUTH_BUTTONS: { provider: OAuthProvider; label: string; badge: string }[] = [
   { provider: 'google', label: 'Continuar com Google', badge: 'G' },
-  { provider: 'apple', label: 'Continuar com Apple / iCloud', badge: 'A' },
 ];
 
-/** Conta nova ou existente: Google e Apple cuidam do cadastro e da entrada. */
-export function SocialAuthSection({ onError }: SocialAuthSectionProps) {
+/** Google fica disponível; Apple/iCloud permanece visível como opção futura, sem iniciar OAuth. */
+export function SocialAuthSection({ onError, rememberMe = true }: SocialAuthSectionProps) {
   const { refreshProfile } = useAuth();
   const [loadingProvider, setLoadingProvider] = useState<OAuthProvider | null>(null);
 
@@ -22,6 +23,7 @@ export function SocialAuthSection({ onError }: SocialAuthSectionProps) {
     setLoadingProvider(provider);
     onError('');
     try {
+      await setRememberSession(rememberMe);
       await authService.signInWithOAuth(provider);
       await refreshProfile();
     } catch (err) {
@@ -35,7 +37,7 @@ export function SocialAuthSection({ onError }: SocialAuthSectionProps) {
     <View style={styles.container}>
       <View style={styles.dividerRow}>
         <View style={styles.dividerLine} />
-        <Text style={styles.dividerText}>entre ou crie sua conta</Text>
+        <Text style={styles.dividerText}>ou continue com</Text>
         <View style={styles.dividerLine} />
       </View>
       <View style={styles.buttonsStack}>
@@ -59,6 +61,13 @@ export function SocialAuthSection({ onError }: SocialAuthSectionProps) {
             )}
           </Pressable>
         ))}
+        <View style={[styles.socialBtn, styles.comingSoonBtn]} accessibilityRole="text">
+          <View style={[styles.badgeCircle, styles.comingSoonBadge]}><Text style={styles.appleBadge}>A</Text></View>
+          <View style={styles.appleCopy}>
+            <Text style={styles.socialLabel}>Apple / iCloud</Text>
+            <Text style={styles.comingSoonText}>Em breve no K</Text>
+          </View>
+        </View>
       </View>
     </View>
   );
@@ -72,6 +81,10 @@ const styles = StyleSheet.create({
   buttonsStack: { gap: spacing.sm },
   socialBtn: { height: 48, borderRadius: 12, backgroundColor: '#19171D', borderWidth: 1, borderColor: 'rgba(196,181,253,0.22)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, paddingHorizontal: spacing.md },
   socialBtnPressed: { opacity: 0.8 },
+  comingSoonBtn: { opacity: 0.62, justifyContent: 'center' },
+  comingSoonBadge: { backgroundColor: '#2A2730' },
+  appleCopy: { alignItems: 'flex-start' },
+  comingSoonText: { color: colors.textMuted, fontSize: typography.fontSize.xs },
   badgeCircle: { width: 24, height: 24, borderRadius: radius.full, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   badgeText: { color: colors.textPrimary, fontSize: typography.fontSize.sm, fontWeight: typography.fontWeight.bold },
   appleBadge: { color: colors.textPrimary, fontSize: 17, lineHeight: 20, fontWeight: '700' },

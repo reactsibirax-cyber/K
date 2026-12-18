@@ -12,6 +12,17 @@ export type PostType = 'media' | 'text' | 'thread' | 'quote' | 'poll' | 'discuss
 export type CommunityRole = 'member' | 'moderator';
 export type SubscriptionStatus = 'active' | 'canceled' | 'past_due';
 export type ReportTargetType = 'post' | 'comment' | 'profile' | 'community' | 'poll' | 'live';
+export type ProfileReportCategory =
+  | 'adult_content'
+  | 'pornography'
+  | 'minor_safety'
+  | 'bullying_harassment'
+  | 'hate_speech_racism'
+  | 'violence_threats'
+  | 'scam_spam'
+  | 'impersonation'
+  | 'self_harm_risk'
+  | 'other';
 
 export interface Profile {
   id: string; // uuid (auth.users.id)
@@ -341,6 +352,11 @@ export interface Report {
   target_type: ReportTargetType;
   target_id: string | null;
   reason: string | null;
+  reason_category?: ProfileReportCategory | null;
+  review_status?: 'pending' | 'actioned' | 'dismissed';
+  review_note?: string | null;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
   created_at: string;
 }
 

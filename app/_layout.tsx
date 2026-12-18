@@ -4,7 +4,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import 'react-native-reanimated';
-import { Animated, Image, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Image, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '@/src/context/AuthContext';
 import { colors } from '@/src/theme/tokens';
@@ -22,16 +22,55 @@ function RootNavigator() {
   const segments = useSegments();
   const router = useRouter();
   const [pulse] = useState(() => new Animated.Value(0));
+  const [arrival] = useState(() => new Animated.Value(0));
+  const [flare] = useState(() => new Animated.Value(0));
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [introFinished, setIntroFinished] = useState(false);
 
   useEffect(() => {
-    if (!loading) return;
+    let mounted = true;
+    AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
+      if (mounted) setReducedMotion(enabled);
+    }).catch(() => undefined);
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReducedMotion);
+    return () => {
+      mounted = false;
+      subscription.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      arrival.setValue(1);
+      flare.setValue(0);
+      const frame = requestAnimationFrame(() => setIntroFinished(true));
+      return () => cancelAnimationFrame(frame);
+    }
+    const entrance = Animated.sequence([
+      Animated.parallel([
+        Animated.timing(arrival, { toValue: 1, duration: 760, useNativeDriver: true }),
+        Animated.sequence([
+          Animated.delay(380),
+          Animated.timing(flare, { toValue: 1, duration: 150, useNativeDriver: true }),
+          Animated.timing(flare, { toValue: 0, duration: 520, useNativeDriver: true }),
+        ]),
+      ]),
+    ]);
+    entrance.start(({ finished }) => {
+      if (finished) setIntroFinished(true);
+    });
+    return () => entrance.stop();
+  }, [arrival, flare, reducedMotion]);
+
+  useEffect(() => {
+    if (!loading || reducedMotion) return;
     const animation = Animated.loop(Animated.sequence([
       Animated.timing(pulse, { toValue: 1, duration: 850, useNativeDriver: true }),
       Animated.timing(pulse, { toValue: 0, duration: 850, useNativeDriver: true }),
     ]));
     animation.start();
     return () => animation.stop();
-  }, [loading, pulse]);
+  }, [loading, pulse, reducedMotion]);
 
   useEffect(() => {
     if (loading) return;
@@ -49,13 +88,22 @@ function RootNavigator() {
     }
   }, [loading, profile, router, segments]);
 
-  if (loading) {
+  if (loading || !introFinished) {
     return (
       <View style={styles.loadingScreen}>
-        <Animated.View style={[styles.brandGlow, { opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.35, 0.85] }), transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1.08] }) }] }]} />
-        <View style={styles.brandIconFrame}>
+        <Animated.View style={[styles.brandGlow, { opacity: Animated.add(flare.interpolate({ inputRange: [0, 1], outputRange: [0.18, 0.72] }), pulse.interpolate({ inputRange: [0, 1], outputRange: [0, 0.12] })), transform: [{ scale: Animated.add(flare.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1.55] }), pulse.interpolate({ inputRange: [0, 1], outputRange: [0, 0.08] })) }] }]} />
+        <Animated.View style={[styles.brandIconFrame, {
+          opacity: arrival,
+          transform: [
+            { perspective: 900 },
+            { translateY: arrival.interpolate({ inputRange: [0, 1], outputRange: [-96, 0] }) },
+            { rotateX: arrival.interpolate({ inputRange: [0, 1], outputRange: ['-46deg', '0deg'] }) },
+            { rotateY: arrival.interpolate({ inputRange: [0, 1], outputRange: ['-22deg', '0deg'] }) },
+            { scale: arrival.interpolate({ inputRange: [0, 0.72, 1], outputRange: [0.55, 1.16, 1] }) },
+          ],
+        }]}>
           <Image source={require('../assets/images/k-app-icon.png')} style={styles.brandIcon} />
-        </View>
+        </Animated.View>
         <Text style={styles.loadingTagline}>Conecte-se com o mundo</Text>
         <View style={styles.loadingDots}><View style={styles.loadingDot} /><View style={[styles.loadingDot, styles.loadingDotSecond]} /><View style={[styles.loadingDot, styles.loadingDotThird]} /></View>
       </View>
@@ -140,7 +188,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   brandGlow: { position: 'absolute', width: 190, height: 190, borderRadius: 95, backgroundColor: colors.accent, opacity: 0.5 },
-  brandIconFrame: { width: 82, height: 82, borderRadius: 22, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', shadowColor: colors.accent, shadowOpacity: 0.45, shadowRadius: 24, elevation: 12 },
+  brandIconFrame: { width: 82, height: 82, borderRadius: 22, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', shadowColor: colors.accent, shadowOpacity: 0.52, shadowRadius: 26, elevation: 14 },
   brandIcon: { width: '100%', height: '100%' },
   loadingTagline: { color: '#A1A1AA', fontSize: 14 },
   loadingDots: { flexDirection: 'row', gap: 6, marginTop: 22 },

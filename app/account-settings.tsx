@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { ArrowLeft, BadgeCheck, KeyRound, Pencil, ShieldCheck, Sparkles } from 'lucide-react-native';
+import { ArrowLeft, KeyRound, Pencil, Sparkles } from 'lucide-react-native';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,7 +8,7 @@ import { colors, layout, spacing, typography } from '@/src/theme/tokens';
 
 export default function AccountSettingsScreen() {
   const router = useRouter();
-  const { profile, signOut } = useAuth();
+  const { signOut } = useAuth();
   const openEditProfile = () => router.push({
     pathname: '/(tabs)/profile',
     params: { editProfile: '1' },
@@ -42,18 +42,6 @@ export default function AccountSettingsScreen() {
             <Text style={styles.detail}>Gerencie quem pode ver seus Stories reservados.</Text>
           </View>
         </Pressable>
-        {!profile?.is_verified ? (
-          <Pressable style={styles.row} onPress={() => router.push('/verification-request' as never)}>
-            <BadgeCheck size={19} color={colors.accent} />
-            <View style={styles.copy}><Text style={styles.label}>Solicitar selo de verificado</Text><Text style={styles.detail}>Envie seu perfil para análise da equipe do K.</Text></View>
-          </Pressable>
-        ) : null}
-        {profile?.is_admin ? (
-          <Pressable style={styles.row} onPress={() => router.push('/admin' as never)}>
-            <ShieldCheck size={19} color={colors.accent} />
-            <Text style={styles.label}>Painel administrativo</Text>
-          </Pressable>
-        ) : null}
         <Pressable style={[styles.row, styles.signOut]} onPress={signOut}>
           <Text style={[styles.label, { color: colors.danger }]}>Sair da conta</Text>
         </Pressable>

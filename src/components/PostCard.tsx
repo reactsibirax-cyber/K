@@ -8,8 +8,7 @@ import {
   MessageCircle,
   MessageSquareQuote,
   Play,
-  Share2,
-  Sparkles,
+  Send,
 } from 'lucide-react-native';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -49,6 +48,18 @@ function formatTimeAgo(dateIso: string): string {
   if (hours < 24) return `${hours} h`;
   const days = Math.floor(hours / 24);
   return `${days} d`;
+}
+
+function formatCount(value: number): string {
+  if (value >= 1_000_000) {
+    const compact = value / 1_000_000;
+    return `${compact.toFixed(compact < 10 && compact % 1 !== 0 ? 1 : 0).replace('.', ',')} mi`;
+  }
+  if (value >= 1_000) {
+    const compact = value / 1_000;
+    return `${compact.toFixed(compact < 10 && compact % 1 !== 0 ? 1 : 0).replace('.', ',')} mil`;
+  }
+  return String(value);
 }
 
 function PostVideoItem({
@@ -124,7 +135,7 @@ export function PostCard({ post, onToggleLike, onOpenComments, onPostUpdated, on
   }, [cardEntrance]);
 
   const mediaList = post.media ?? [];
-  const mediaHeight = Math.round(mediaWidth * 1.1);
+  const mediaHeight = Math.round(mediaWidth * (windowWidth >= 900 ? 1.02 : 1.27));
   const author = post.author;
 
   const triggerHeartAnimation = useCallback(() => {
@@ -222,7 +233,7 @@ export function PostCard({ post, onToggleLike, onOpenComments, onPostUpdated, on
             uri={author?.avatar_url}
             name={author?.display_name ?? author?.username}
             size={layout.avatarSize.md}
-            ring={post.is_close_friends ? 'close_friends' : 'none'}
+            ring="none"
           />
           <View style={styles.authorInfo}>
             <View style={styles.nameRow}>
@@ -246,12 +257,6 @@ export function PostCard({ post, onToggleLike, onOpenComments, onPostUpdated, on
           </View>
         </Pressable>
 
-        {post.is_close_friends ? (
-          <View style={styles.closeFriendsBadge}>
-            <Sparkles size={12} color={colors.closeFriends} />
-            <Text style={styles.closeFriendsText}>Close Friends</Text>
-          </View>
-        ) : null}
       </View>
 
       {/* Área de Mídia (Foto, Vídeo ou Carrossel) */}
@@ -323,25 +328,30 @@ export function PostCard({ post, onToggleLike, onOpenComments, onPostUpdated, on
           <Pressable
             onPress={() => onToggleLike(post.id)}
             hitSlop={8}
+            accessibilityLabel={`${post.liked_by_me ? 'Descurtir' : 'Curtir'}: ${formatCount(post.likes_count)}`}
             style={({ pressed }) => [styles.actionBtn, pressed && styles.actionPressed]}
           >
             <Heart
               size={24}
               color={post.liked_by_me ? colors.like : colors.textPrimary}
               fill={post.liked_by_me ? colors.like : 'transparent'}
+              strokeWidth={1.8}
             />
+            <Text style={[styles.actionCount, post.liked_by_me && styles.actionCountActive]}>{formatCount(post.likes_count)}</Text>
           </Pressable>
 
           <Pressable
             onPress={() => onOpenComments(post.id)}
             hitSlop={8}
+            accessibilityLabel={`Comentários: ${formatCount(post.comments_count)}`}
             style={({ pressed }) => [styles.actionBtn, pressed && styles.actionPressed]}
           >
-            <MessageCircle size={24} color={colors.textPrimary} />
+            <MessageCircle size={24} color={colors.textPrimary} strokeWidth={1.8} />
+            <Text style={styles.actionCount}>{formatCount(post.comments_count)}</Text>
           </Pressable>
 
           <Pressable onPress={() => router.push({ pathname: '/(tabs)/create', params: { quotePostId: post.id } })} hitSlop={8} accessibilityLabel="Citar publicação" style={({ pressed }) => [styles.actionBtn, pressed && styles.actionPressed]}>
-            <MessageSquareQuote size={21} color={colors.textPrimary} />
+            <MessageSquareQuote size={21} color={colors.textPrimary} strokeWidth={1.8} />
           </Pressable>
 
           <Pressable
@@ -349,7 +359,7 @@ export function PostCard({ post, onToggleLike, onOpenComments, onPostUpdated, on
             hitSlop={8}
             style={({ pressed }) => [styles.actionBtn, pressed && styles.actionPressed]}
           >
-            <Share2 size={22} color={colors.textPrimary} />
+            <Send size={22} color={colors.textPrimary} strokeWidth={1.8} />
           </Pressable>
         </View>
 
@@ -365,10 +375,6 @@ export function PostCard({ post, onToggleLike, onOpenComments, onPostUpdated, on
       {post.social ? <SocialFormatActions postId={post.id} poll={post.social.poll} selectedOption={post.social.poll?.selected_option_index} reposted={post.social.reposted_by_me} /> : null}
       {/* Contadores & Legenda */}
       <View style={styles.footer}>
-        <Text style={styles.likesText}>
-          {post.likes_count} {post.likes_count === 1 ? 'curtida' : 'curtidas'}
-        </Text>
-
         {post.caption ? (
           <Text style={styles.captionText}>
             <Text style={styles.captionAuthor} onPress={goToAuthorProfile}>
@@ -392,11 +398,11 @@ export function PostCard({ post, onToggleLike, onOpenComments, onPostUpdated, on
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.background,
     borderBottomWidth: 1,
     borderBottomColor: colors.borderSubtle,
-    paddingBottom: spacing.md,
-    marginBottom: spacing.xs,
+    paddingBottom: spacing.lg,
+    marginBottom: spacing.sm,
   },
   header: {
     flexDirection: 'row',
@@ -515,11 +521,17 @@ const styles = StyleSheet.create({
   leftActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.lg,
+    gap: spacing.xl,
   },
   actionBtn: {
+    minHeight: 32,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
     padding: 2,
   },
+  actionCount: { color: colors.textPrimary, fontSize: typography.fontSize.sm, fontWeight: typography.fontWeight.semibold },
+  actionCountActive: { color: colors.accent },
   actionPressed: {
     opacity: 0.65,
   },
@@ -535,11 +547,6 @@ const styles = StyleSheet.create({
   footer: {
     paddingHorizontal: spacing.lg,
     gap: spacing.xs,
-  },
-  likesText: {
-    color: colors.textPrimary,
-    fontSize: typography.fontSize.sm,
-    fontWeight: typography.fontWeight.bold,
   },
   captionText: {
     color: colors.textPrimary,

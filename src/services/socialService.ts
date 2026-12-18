@@ -12,6 +12,7 @@ import {
 import type {
   CloseFriend,
   MediaType,
+  ProfileReportCategory,
   Profile,
   Story,
   StoryAudience,
@@ -117,7 +118,11 @@ export const socialService = {
     return Boolean(outgoing.data && incoming.data);
   },
 
-  async submitProfileReport(targetUserId: string, reason: string): Promise<void> {
+  async submitProfileReport(
+    targetUserId: string,
+    reasonCategory: ProfileReportCategory,
+    reason: string,
+  ): Promise<void> {
     if (!isSupabaseConfigured) {
       throw new Error('Denúncias exigem uma conta conectada ao servidor.');
     }
@@ -126,13 +131,14 @@ export const socialService = {
     if (!targetUserId || targetUserId === user.id) {
       throw new Error('Não é possível denunciar este perfil.');
     }
-    if (!cleanReason) {
-      throw new Error('Informe o motivo da denúncia.');
+    if (cleanReason.length > 500) {
+      throw new Error('A explicação pode ter até 500 caracteres.');
     }
 
     const { error } = await supabase.rpc('submit_profile_report', {
       target_user_id: targetUserId,
-      reason: cleanReason,
+      reason_category: reasonCategory,
+      reason: cleanReason || null,
     });
     assertNoError(error, 'Não foi possível enviar a denúncia.');
   },

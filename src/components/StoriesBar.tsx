@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { Flame, Plus } from 'lucide-react-native';
+import { Plus } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Avatar } from '@/src/components/Avatar';
@@ -65,9 +65,8 @@ export function StoriesBar() {
             uri={profile?.avatar_url}
             name={profile?.display_name ?? profile?.username}
             size={layout.avatarSize.lg}
-            ring={ownStory ? (ownStory.audience === 'close_friends' ? 'close_friends' : ownStory.viewed_by_me ? 'normal' : 'gradient') : 'none'}
+            ring={ownStory ? 'normal' : 'none'}
           />
-          {ownStory ? <StoryFlameBadge /> : null}
           <View style={styles.plusBadge}>
             <Plus size={12} color={colors.white} strokeWidth={3} />
           </View>
@@ -78,12 +77,7 @@ export function StoriesBar() {
       </Pressable>
 
       {groupedByAuthor.map((story) => {
-        const ring =
-          story.audience === 'close_friends'
-            ? 'close_friends'
-            : story.viewed_by_me
-              ? 'normal'
-              : 'gradient';
+        const ring = story.audience === 'close_friends' ? 'close_friends' : 'normal';
 
         return (
           <Pressable
@@ -103,7 +97,6 @@ export function StoriesBar() {
                 size={layout.avatarSize.lg}
                 ring={ring}
               />
-              <StoryFlameBadge />
             </View>
             <Text style={styles.label} numberOfLines={1}>
               {story.author?.username ?? 'usuario'}
@@ -112,14 +105,6 @@ export function StoriesBar() {
         );
       })}
     </ScrollView>
-  );
-}
-
-function StoryFlameBadge() {
-  return (
-    <View style={styles.flameBadge} accessibilityLabel="Story ativo">
-      <Flame size={11} color="#D8B4FE" fill="#A855F7" strokeWidth={2.5} />
-    </View>
   );
 }
 
@@ -143,23 +128,6 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   storyAvatarWrap: { position: 'relative' },
-  flameBadge: {
-    position: 'absolute',
-    top: -1,
-    right: -2,
-    width: 19,
-    height: 19,
-    borderRadius: radius.full,
-    backgroundColor: '#21152B',
-    borderWidth: 1.5,
-    borderColor: colors.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#A855F7',
-    shadowOpacity: 0.75,
-    shadowRadius: 5,
-    elevation: 3,
-  },
   plusBadge: {
     position: 'absolute',
     right: 0,

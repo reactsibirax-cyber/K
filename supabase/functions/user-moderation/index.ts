@@ -34,6 +34,19 @@ Deno.serve(async (request) => {
     if (actorError || actor?.is_admin !== true) return json({ error: 'Ação restrita à administração.' }, 403);
 
     const body = await request.json();
+    if (body.action === 'status') {
+      const userIds = Array.isArray(body.userIds)
+        ? [...new Set(body.userIds.filter((id: unknown) => typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id)))].slice(0, 50) as string[]
+        : [];
+      if (!userIds.length) return json({ statuses: [] });
+      const statuses = await Promise.all(userIds.map(async (userId) => {
+        const { data, error } = await adminClient.auth.admin.getUserById(userId);
+        if (error || !data.user) throw new Error('Não foi possível consultar o estado de acesso.');
+        const bannedUntil = data.user.banned_until ? Date.parse(data.user.banned_until) : 0;
+        return { userId, banned: Number.isFinite(bannedUntil) && bannedUntil > Date.now() };
+      }));
+      return json({ statuses });
+    }
     const targetUserId = typeof body.userId === 'string' ? body.userId : '';
     const banned = body.banned;
     const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) : '';

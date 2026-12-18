@@ -34,8 +34,12 @@ export function Avatar({
 }: AvatarProps) {
   const [failed, setFailed] = useState(false);
 
-  const ringStroke = ring === 'none' ? 0 : Math.max(2, Math.round(size * 0.055));
-  const ringGap = ring === 'none' ? 0 : Math.max(2, Math.round(size * 0.05));
+  const ringStroke = ring === 'none'
+    ? 0
+    : ring === 'gradient'
+      ? Math.max(2, Math.round(size * 0.055))
+      : Math.max(2, Math.round(size * 0.03));
+  const ringGap = ring === 'none' ? 0 : Math.max(2, Math.round(size * 0.035));
   const outerSize = size + (ringStroke + ringGap) * 2;
   const initials = useMemo(() => getInitials(name), [name]);
   const showImage = Boolean(uri) && !failed;
@@ -75,7 +79,7 @@ export function Avatar({
             {
               borderRadius: outerSize / 2,
               borderWidth: ringStroke,
-              borderColor: ring === 'close_friends' ? colors.closeFriends : colors.border,
+              borderColor: ring === 'close_friends' ? colors.accent : colors.white,
             },
           ]}
         />

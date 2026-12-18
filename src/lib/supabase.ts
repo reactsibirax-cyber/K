@@ -4,6 +4,22 @@ import { Platform } from 'react-native';
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim() ?? '';
 const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? '';
+const REMEMBER_LOGIN_KEY = 'k-remember-login';
+let authTokenStorageKey: string | null = null;
+const transientAuthStorage = new Map<string, string>();
+
+/** Define se a sessão pode ser recuperada depois de fechar o app/navegador. */
+export async function setRememberSession(remember: boolean): Promise<void> {
+  await AsyncStorage.setItem(REMEMBER_LOGIN_KEY, remember ? 'true' : 'false');
+  if (!remember && authTokenStorageKey) {
+    await AsyncStorage.removeItem(authTokenStorageKey);
+    transientAuthStorage.delete(authTokenStorageKey);
+  }
+}
+
+export async function getRememberSession(): Promise<boolean> {
+  return (await AsyncStorage.getItem(REMEMBER_LOGIN_KEY)) !== 'false';
+}
 
 /**
  * Indica se as variáveis de ambiente do Supabase estão configuradas com valores reais.
@@ -23,11 +39,25 @@ const safeStorage: SupportedStorage = {
     if (Platform.OS === 'web' && typeof window === 'undefined') {
       return null;
     }
+    if (key.endsWith('-auth-token')) {
+      authTokenStorageKey = key;
+      if ((await AsyncStorage.getItem(REMEMBER_LOGIN_KEY)) === 'false') {
+        return transientAuthStorage.get(key) ?? null;
+      }
+    }
     return AsyncStorage.getItem(key);
   },
   setItem: async (key: string, value: string): Promise<void> => {
     if (Platform.OS === 'web' && typeof window === 'undefined') {
       return;
+    }
+    if (key.endsWith('-auth-token')) {
+      authTokenStorageKey = key;
+      if ((await AsyncStorage.getItem(REMEMBER_LOGIN_KEY)) === 'false') {
+        transientAuthStorage.set(key, value);
+        await AsyncStorage.removeItem(key);
+        return;
+      }
     }
     await AsyncStorage.setItem(key, value);
   },
@@ -35,6 +65,7 @@ const safeStorage: SupportedStorage = {
     if (Platform.OS === 'web' && typeof window === 'undefined') {
       return;
     }
+    transientAuthStorage.delete(key);
     await AsyncStorage.removeItem(key);
   },
 };

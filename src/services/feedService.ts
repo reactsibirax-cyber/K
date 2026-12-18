@@ -44,7 +44,7 @@ export interface AddCommentParams {
 
 export interface UploadMediaParams {
   uri: string;
-  bucket?: 'avatars' | 'media' | 'stories' | 'stories-private';
+  bucket?: 'avatars' | 'media' | 'stories' | 'stories-private' | 'verification-documents';
   mediaType?: MediaType;
   fileName?: string;
 }
@@ -56,6 +56,8 @@ function guessContentType(uri: string, mediaType: MediaType): string {
   }
   if (lower.endsWith('.png')) return 'image/png';
   if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.heic')) return 'image/heic';
+  if (lower.endsWith('.heif')) return 'image/heif';
   return 'image/jpeg';
 }
 
@@ -64,6 +66,8 @@ function extensionFromMimeType(mimeType: string, mediaType: MediaType): string {
   if (normalized === 'video/webm' || normalized.startsWith('video/webm;')) return 'webm';
   if (normalized === 'image/png') return 'png';
   if (normalized === 'image/webp') return 'webp';
+  if (normalized === 'image/heic') return 'heic';
+  if (normalized === 'image/heif') return 'heif';
   if (normalized === 'video/quicktime') return 'mov';
   if (normalized.startsWith('video/')) return 'mp4';
   if (normalized.startsWith('image/')) return 'jpg';
@@ -363,12 +367,12 @@ export const feedService = {
       .from(bucket)
       .upload(filePath, fileBody, {
         contentType,
-        upsert: bucket !== 'stories-private',
+        upsert: bucket !== 'stories-private' && bucket !== 'verification-documents',
       });
 
     assertNoError(uploadError, 'Não foi possível enviar a mídia.');
 
-    if (bucket === 'stories-private') return filePath;
+    if (bucket === 'stories-private' || bucket === 'verification-documents') return filePath;
 
     const {
       data: { publicUrl },
