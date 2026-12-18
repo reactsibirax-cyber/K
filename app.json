@@ -4,7 +4,7 @@
     "slug": "k-social",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/k-app-icon.png",
     "scheme": "k",
     "userInterfaceStyle": "dark",
     "platforms": [
@@ -20,16 +20,15 @@
       "package": "com.ksocial.app",
       "adaptiveIcon": {
         "backgroundColor": "#09090B",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "foregroundImage": "./assets/images/k-adaptive-foreground.png",
+        "monochromeImage": "./assets/images/k-adaptive-foreground.png"
       },
       "predictiveBackGestureEnabled": false
     },
     "web": {
       "bundler": "metro",
       "output": "single",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/k-app-icon.png"
     },
     "plugins": [
       [

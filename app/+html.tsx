@@ -13,6 +13,7 @@ export default function Root({ children }: { children: ReactNode }) {
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
         <meta name="theme-color" content="#09090B" />
+        <link rel="apple-touch-icon" href="/k-app-icon.png" />
         <meta
           name="description"
           content="K — sua rede social. Compartilhe momentos, siga pessoas e converse em tempo real."
