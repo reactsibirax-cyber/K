@@ -1,8 +1,8 @@
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, BadgeCheck, Ban, Check, Search, ShieldCheck, X } from 'lucide-react-native';
+import { ArrowLeft, BadgeCheck, Ban, Check, Flag, Search, ShieldCheck, Users, X } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/src/context/AuthContext';
 import { isSupabaseConfigured, supabase } from '@/src/lib/supabase';
@@ -42,6 +42,8 @@ const REPORT_LABELS: Record<string, string> = {
 export default function AdminScreen() {
   const router = useRouter();
   const { profile } = useAuth();
+  const { width } = useWindowDimensions();
+  const wide = width >= 700;
   const [requests, setRequests] = useState<VerificationRequestRow[]>([]);
   const [reports, setReports] = useState<ProfileReportRow[]>([]);
   const [query, setQuery] = useState('');
@@ -50,6 +52,7 @@ export default function AdminScreen() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [activeSection, setActiveSection] = useState<'reports' | 'verification' | 'users'>('reports');
 
   const load = useCallback(async () => {
     if (!isSupabaseConfigured || !profile?.is_admin) { setLoading(false); return; }
@@ -145,21 +148,54 @@ export default function AdminScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.shell}>
-        <View style={styles.header}><Pressable onPress={() => router.back()} accessibilityLabel="Voltar"><ArrowLeft size={22} color={colors.textPrimary} /></Pressable><Text style={styles.title}>Administração K</Text><ShieldCheck size={20} color={colors.accent} /></View>
-        <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.header}>
+          <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Voltar" style={styles.backIcon}><ArrowLeft size={20} color={colors.textPrimary} /></Pressable>
+          <View style={styles.headerCopy}><Text style={styles.headerEyebrow}>ESPAÇO PRIVADO</Text><Text style={styles.title}>Painel K</Text></View>
+          <View style={styles.headerShield}><ShieldCheck size={19} color={colors.accent} /></View>
+        </View>
+        <ScrollView contentContainerStyle={[styles.content, wide && styles.contentWide]}>
+          <View style={styles.hero}>
+            <View style={styles.heroText}>
+              <Text style={styles.heroEyebrow}>CENTRAL DE MODERAÇÃO</Text>
+              <Text style={styles.heroTitle}>Olá, {profile?.display_name?.split(' ')[0] ?? 'admin'}.</Text>
+              <Text style={styles.heroSubtitle}>Revise solicitações e mantenha a comunidade segura.</Text>
+            </View>
+            <View style={styles.heroIcon}><ShieldCheck size={27} color="#E9D5FF" /></View>
+          </View>
+
+          <View style={[styles.statsRow, wide && styles.statsRowWide]}>
+            <View style={styles.statCard}><View style={[styles.statIcon, styles.statIconDanger]}><Flag size={17} color="#FDA4AF" /></View><Text style={styles.statValue}>{reports.reduce((count, report) => count + report.pending_count, 0)}</Text><Text style={styles.statLabel}>Denúncias pendentes</Text></View>
+            <View style={styles.statCard}><View style={[styles.statIcon, styles.statIconPurple]}><BadgeCheck size={17} color="#D8B4FE" /></View><Text style={styles.statValue}>{requests.length}</Text><Text style={styles.statLabel}>Pedidos de selo</Text></View>
+            <View style={styles.statCard}><View style={[styles.statIcon, styles.statIconNeutral]}><Users size={17} color="#D4D4D8" /></View><Text style={styles.statValue}>{results.length}</Text><Text style={styles.statLabel}>Contas encontradas</Text></View>
+          </View>
+
+          <View style={styles.sectionHeader}>
+            <View><Text style={styles.sectionEyebrow}>GERENCIAMENTO</Text><Text style={styles.sectionTitle}>Fila administrativa</Text></View>
+            <Text style={styles.queueStatus}>{loading ? 'ATUALIZANDO' : 'PRONTO'}</Text>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sectionTabs}>
+            <Pressable onPress={() => setActiveSection('reports')} style={[styles.sectionTab, activeSection === 'reports' && styles.sectionTabActive]}><Flag size={15} color={activeSection === 'reports' ? colors.white : colors.textMuted} /><Text style={[styles.sectionTabText, activeSection === 'reports' && styles.sectionTabTextActive]}>Denúncias <Text style={styles.tabCount}>{reports.length}</Text></Text></Pressable>
+            <Pressable onPress={() => setActiveSection('verification')} style={[styles.sectionTab, activeSection === 'verification' && styles.sectionTabActive]}><BadgeCheck size={15} color={activeSection === 'verification' ? colors.white : colors.textMuted} /><Text style={[styles.sectionTabText, activeSection === 'verification' && styles.sectionTabTextActive]}>Verificação <Text style={styles.tabCount}>{requests.length}</Text></Text></Pressable>
+            <Pressable onPress={() => setActiveSection('users')} style={[styles.sectionTab, activeSection === 'users' && styles.sectionTabActive]}><Users size={15} color={activeSection === 'users' ? colors.white : colors.textMuted} /><Text style={[styles.sectionTabText, activeSection === 'users' && styles.sectionTabTextActive]}>Usuários</Text></Pressable>
+          </ScrollView>
+
           {error ? <Text style={styles.error}>{error}</Text> : null}
-          <Text style={styles.sectionTitle}>Pedidos de verificação</Text>
-          {loading ? <ActivityIndicator color={colors.accent} /> : requests.length ? requests.map((request) => (
+
+          {activeSection === 'verification' ? <View style={styles.sectionBody}>
+            <View style={styles.listHeading}><Text style={styles.listTitle}>Solicitações de selo</Text><Text style={styles.listSubtitle}>Os documentos são revisados manualmente.</Text></View>
+            {loading ? <ActivityIndicator color={colors.accent} /> : requests.length ? requests.map((request) => (
             <View key={request.id} style={styles.requestCard}>
               <View style={styles.personRow}>{request.requester?.avatar_url ? <Image source={{ uri: request.requester.avatar_url }} style={styles.avatar} contentFit="cover" /> : <View style={styles.avatarFallback}><Text style={styles.avatarInitial}>{request.requester?.username?.[0]?.toUpperCase() ?? '?'}</Text></View>}<View style={styles.personCopy}><Text style={styles.name}>{request.requester?.display_name ?? 'Conta'}</Text><Text style={styles.username}>@{request.requester?.username ?? 'usuário'}</Text></View><BadgeCheck size={19} color={colors.accent} /></View>
               <Text style={styles.requestMessage}>{request.message}</Text>
               {request.document_path ? <Pressable onPress={() => void openVerificationDocument(request.document_path!)} style={styles.documentButton}><Text style={styles.documentButtonText}>Ver documento privado</Text></Pressable> : null}
               <View style={styles.actions}><Pressable disabled={busyId === request.id} onPress={() => void review(request.id, request.user_id, true)} style={[styles.actionButton, styles.approve]}><Check size={16} color={colors.white} /><Text style={styles.actionText}>Aprovar selo</Text></Pressable><Pressable disabled={busyId === request.id} onPress={() => void review(request.id, request.user_id, false)} style={[styles.actionButton, styles.reject]}><X size={16} color={colors.white} /><Text style={styles.actionText}>Recusar</Text></Pressable></View>
             </View>
-          )) : <Text style={styles.empty}>Nenhum pedido pendente.</Text>}
+          )) : <View style={styles.emptyCard}><View style={styles.emptyIcon}><BadgeCheck size={21} color={colors.accent} /></View><Text style={styles.emptyTitle}>Tudo em dia</Text><Text style={styles.empty}>Nenhum pedido de verificação aguarda revisão.</Text></View>}
+          </View> : null}
 
-          <Text style={[styles.sectionTitle, styles.userSection]}>Denúncias de perfis</Text>
-          {reports.length ? reports.map((report) => (
+          {activeSection === 'reports' ? <View style={styles.sectionBody}>
+          <View style={styles.listHeading}><Text style={styles.listTitle}>Denúncias de perfis</Text><Text style={styles.listSubtitle}>Priorize os perfis com mais relatos pendentes.</Text></View>
+          {loading ? <ActivityIndicator color={colors.accent} /> : reports.length ? reports.map((report) => (
             <View key={report.report_id} style={styles.requestCard}>
               <View style={styles.reportHeader}><Text style={styles.reportCategory}>{REPORT_LABELS[report.reason_category] ?? 'Outro'}</Text><Text style={styles.reportCount}>{report.pending_count} denúncia(s) pendente(s)</Text></View>
               <Text style={styles.username}>Perfil denunciado: {report.target_display_name ?? 'Conta'} · @{report.target_username ?? 'usuário'}</Text>
@@ -167,14 +203,18 @@ export default function AdminScreen() {
               {report.reason ? <Text style={styles.requestMessage}>{report.reason}</Text> : <Text style={styles.empty}>Sem explicação adicional.</Text>}
               <View style={styles.actions}><Pressable disabled={busyId === report.report_id} onPress={() => void reviewReport(report.report_id, 'actioned')} style={[styles.actionButton, styles.approve]}><Check size={16} color={colors.white} /><Text style={styles.actionText}>Analisada</Text></Pressable><Pressable disabled={busyId === report.report_id} onPress={() => void reviewReport(report.report_id, 'dismissed')} style={[styles.actionButton, styles.reject]}><X size={16} color={colors.white} /><Text style={styles.actionText}>Arquivar</Text></Pressable></View>
             </View>
-          )) : <Text style={styles.empty}>Nenhuma denúncia de perfil pendente.</Text>}
+          )) : <View style={styles.emptyCard}><View style={styles.emptyIcon}><Flag size={21} color={colors.accent} /></View><Text style={styles.emptyTitle}>Nenhuma denúncia pendente</Text><Text style={styles.empty}>Quando houver um relato, ele aparecerá nesta fila para análise.</Text></View>}
+          </View> : null}
 
-          <Text style={[styles.sectionTitle, styles.userSection]}>Contas e moderação</Text>
+          {activeSection === 'users' ? <View style={styles.sectionBody}>
+          <View style={styles.listHeading}><Text style={styles.listTitle}>Contas e moderação</Text><Text style={styles.listSubtitle}>Busque pelo nome ou @usuário para revisar uma conta.</Text></View>
           <View style={styles.searchRow}><TextInput value={query} onChangeText={setQuery} onSubmitEditing={() => void search()} placeholder="Buscar @usuário" placeholderTextColor={colors.textMuted} style={styles.searchInput} autoCapitalize="none"/><Pressable onPress={() => void search()} style={styles.searchButton}><Search size={19} color={colors.white}/></Pressable></View>
           {results.map((person) => {
             const isBanned = bannedIds.has(person.id);
             return <View key={person.id} style={styles.userRow}><View style={styles.personCopy}><Text style={styles.name}>{person.display_name} {person.is_verified ? '✓' : ''}</Text><Text style={styles.username}>@{person.username}</Text></View><Pressable disabled={busyId === person.id} onPress={() => void toggleBan(person.id)} style={[styles.banButton, isBanned && styles.unbanButton]}>{isBanned ? <Check size={15} color={colors.white}/> : <Ban size={15} color={colors.white}/>}<Text style={styles.actionText}>{isBanned ? 'Desbanir' : 'Banir'}</Text></Pressable></View>;
           })}
+          {results.length === 0 && query.trim() ? <View style={styles.emptyCard}><Text style={styles.emptyTitle}>Nenhuma conta encontrada</Text><Text style={styles.empty}>Confira o nome digitado e tente novamente.</Text></View> : null}
+          </View> : null}
         </ScrollView>
       </View>
     </SafeAreaView>
@@ -183,13 +223,45 @@ export default function AdminScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  shell: { flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center', borderLeftWidth: 1, borderRightWidth: 1, borderColor: colors.borderSubtle },
-  header: { minHeight: layout.headerHeight, paddingHorizontal: spacing.lg, borderBottomWidth: 1, borderBottomColor: colors.borderSubtle, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { color: colors.textPrimary, fontSize: typography.fontSize.lg, fontWeight: typography.fontWeight.bold },
-  content: { padding: spacing.lg, gap: spacing.md },
-  sectionTitle: { color: colors.textPrimary, fontSize: typography.fontSize.lg, fontWeight: typography.fontWeight.bold, marginTop: spacing.sm },
-  userSection: { marginTop: spacing.xl },
-  requestCard: { padding: spacing.lg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: spacing.md },
+  shell: { flex: 1, width: '100%', maxWidth: 1120, alignSelf: 'center', borderLeftWidth: 1, borderRightWidth: 1, borderColor: colors.borderSubtle, backgroundColor: '#09090C' },
+  header: { minHeight: layout.headerHeight, paddingHorizontal: spacing.lg, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.07)', flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: '#0B0A0F' },
+  backIcon: { width: 38, height: 38, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.055)' },
+  headerCopy: { flex: 1 },
+  headerEyebrow: { color: '#A78BFA', fontSize: 9, letterSpacing: 1.4, fontWeight: '800' },
+  title: { color: colors.textPrimary, fontSize: typography.fontSize.lg, fontWeight: typography.fontWeight.bold, marginTop: 2 },
+  headerShield: { width: 38, height: 38, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(168,85,247,0.3)', backgroundColor: 'rgba(139,92,246,0.12)' },
+  content: { padding: spacing.md, gap: spacing.lg, paddingBottom: spacing.xxxl },
+  contentWide: { padding: 28, gap: 22 },
+  hero: { minHeight: 150, padding: spacing.lg, borderRadius: 22, borderWidth: 1, borderColor: 'rgba(168,85,247,0.28)', backgroundColor: '#15111D', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', overflow: 'hidden' },
+  heroText: { flex: 1, maxWidth: 630 },
+  heroEyebrow: { color: '#C4B5FD', fontSize: 10, letterSpacing: 1.5, fontWeight: '800' },
+  heroTitle: { color: colors.textPrimary, fontSize: 29, lineHeight: 36, fontWeight: typography.fontWeight.extrabold, marginTop: 7 },
+  heroSubtitle: { color: '#B7B3BF', fontSize: typography.fontSize.sm, lineHeight: 21, marginTop: 4, maxWidth: 430 },
+  heroIcon: { width: 58, height: 58, marginLeft: spacing.md, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(139,92,246,0.22)', borderWidth: 1, borderColor: 'rgba(216,180,254,0.28)', shadowColor: '#8B22E8', shadowOpacity: 0.4, shadowRadius: 22, elevation: 7 },
+  statsRow: { flexDirection: 'row', gap: spacing.sm },
+  statsRowWide: { gap: spacing.md },
+  statCard: { flex: 1, minWidth: 86, minHeight: 112, padding: spacing.md, borderRadius: 17, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', backgroundColor: '#111116', justifyContent: 'space-between' },
+  statIcon: { width: 32, height: 32, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  statIconDanger: { backgroundColor: 'rgba(244,63,94,0.13)' },
+  statIconPurple: { backgroundColor: 'rgba(139,92,246,0.16)' },
+  statIconNeutral: { backgroundColor: 'rgba(255,255,255,0.08)' },
+  statValue: { color: colors.textPrimary, fontSize: 25, lineHeight: 30, fontWeight: typography.fontWeight.extrabold, marginTop: spacing.sm },
+  statLabel: { color: colors.textMuted, fontSize: 10, lineHeight: 14, fontWeight: typography.fontWeight.semibold },
+  sectionHeader: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: spacing.sm },
+  sectionEyebrow: { color: colors.textMuted, fontSize: 9, letterSpacing: 1.3, fontWeight: '800' },
+  sectionTitle: { color: colors.textPrimary, fontSize: typography.fontSize.lg, fontWeight: typography.fontWeight.bold, marginTop: 4 },
+  queueStatus: { color: '#C4B5FD', fontSize: 9, letterSpacing: 0.8, fontWeight: '800', paddingHorizontal: 9, paddingVertical: 6, borderRadius: radius.full, borderWidth: 1, borderColor: 'rgba(168,85,247,0.25)', backgroundColor: 'rgba(139,92,246,0.09)' },
+  sectionTabs: { flexDirection: 'row', gap: spacing.sm, paddingVertical: 2 },
+  sectionTab: { minHeight: 43, paddingHorizontal: spacing.md, borderRadius: radius.full, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', backgroundColor: '#111116', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
+  sectionTabActive: { borderColor: 'rgba(192,132,252,0.42)', backgroundColor: 'rgba(139,92,246,0.2)' },
+  sectionTabText: { color: colors.textSecondary, fontSize: 11, fontWeight: typography.fontWeight.semibold },
+  sectionTabTextActive: { color: colors.white },
+  tabCount: { color: '#D8B4FE', fontWeight: '800' },
+  sectionBody: { gap: spacing.md },
+  listHeading: { gap: 3, marginBottom: spacing.xs },
+  listTitle: { color: colors.textPrimary, fontSize: typography.fontSize.md, fontWeight: typography.fontWeight.bold },
+  listSubtitle: { color: colors.textMuted, fontSize: typography.fontSize.xs, lineHeight: 17 },
+  requestCard: { padding: spacing.lg, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', backgroundColor: '#111116', gap: spacing.md },
   personRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   personCopy: { flex: 1, gap: 2 },
   avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.surfaceElevated },
@@ -208,8 +280,11 @@ const styles = StyleSheet.create({
   approve: { flex: 1, backgroundColor: colors.accent },
   reject: { flex: 1, backgroundColor: '#3f3f46' },
   actionText: { color: colors.white, fontSize: typography.fontSize.xs, fontWeight: typography.fontWeight.semibold },
-  empty: { color: colors.textMuted, fontSize: typography.fontSize.sm, paddingVertical: spacing.md },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  empty: { color: colors.textMuted, fontSize: typography.fontSize.sm, lineHeight: 19, textAlign: 'center', paddingVertical: spacing.sm },
+  emptyCard: { minHeight: 150, padding: spacing.lg, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.12)', backgroundColor: 'rgba(255,255,255,0.025)', gap: spacing.xs },
+  emptyIcon: { width: 40, height: 40, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(139,92,246,0.14)', marginBottom: spacing.xs },
+  emptyTitle: { color: colors.textPrimary, fontSize: typography.fontSize.sm, fontWeight: typography.fontWeight.bold, textAlign: 'center' },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.xs },
   searchInput: { flex: 1, height: 44, paddingHorizontal: spacing.md, borderRadius: radius.md, backgroundColor: colors.surface, color: colors.textPrimary, borderWidth: 1, borderColor: colors.border },
   searchButton: { width: 44, height: 44, borderRadius: radius.md, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   userRow: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.borderSubtle },

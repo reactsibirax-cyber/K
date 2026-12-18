@@ -1,6 +1,8 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Image } from 'expo-image';
 import {
   ArrowUpRight,
+  Bookmark,
   Camera,
   Clapperboard,
   Heart,
@@ -57,6 +59,7 @@ function ClipPlayer({ uri, active, muted }: { uri: string; active: boolean; mute
 
 export default function ClipsScreen() {
   const router = useRouter();
+  const { notice } = useLocalSearchParams<{ notice?: string }>();
   const { width, height } = useWindowDimensions();
   const [viewportHeight, setViewportHeight] = useState(0);
   const listRef = useRef<FlatList<Post>>(null);
@@ -71,6 +74,10 @@ export default function ClipsScreen() {
   const [muted, setMuted] = useState(true);
   const [followedIds, setFollowedIds] = useState<Set<string>>(new Set());
   const [followingBusy, setFollowingBusy] = useState(false);
+  const [dismissPublishNotice, setDismissPublishNotice] = useState(false);
+  const publishNotice = notice === 'hashtags-pending' && !dismissPublishNotice
+    ? 'Seu vídeo foi publicado. A indexação das hashtags não terminou; não envie o mesmo vídeo novamente.'
+    : '';
 
   const load = useCallback(async (tag: string) => {
     setLoading(true);
@@ -117,6 +124,19 @@ export default function ClipsScreen() {
       }));
     } catch {
       void load(activeTag);
+    }
+  };
+
+  const toggleBookmark = async (postId: string) => {
+    const current = videos.find((post) => post.id === postId);
+    if (!current) return;
+    const previous = Boolean(current.bookmarked_by_me);
+    setVideos((items) => items.map((post) => post.id === postId ? { ...post, bookmarked_by_me: !previous } : post));
+    try {
+      const { bookmarked } = await feedService.toggleBookmark(postId);
+      setVideos((items) => items.map((post) => post.id === postId ? { ...post, bookmarked_by_me: bookmarked } : post));
+    } catch {
+      setVideos((items) => items.map((post) => post.id === postId ? { ...post, bookmarked_by_me: previous } : post));
     }
   };
 
@@ -225,6 +245,10 @@ export default function ClipsScreen() {
                 <Send size={26} color={colors.white} strokeWidth={1.8} />
                 <Text style={styles.actionCaption}>Enviar</Text>
               </Pressable>
+              <Pressable style={styles.action} onPress={() => void toggleBookmark(item.id)} accessibilityRole="button" accessibilityLabel={item.bookmarked_by_me ? 'Remover vídeo dos salvos' : 'Salvar vídeo'}>
+                <Bookmark size={26} color={item.bookmarked_by_me ? '#D8B4FE' : colors.white} fill={item.bookmarked_by_me ? '#8B22E8' : 'transparent'} strokeWidth={1.8} />
+                <Text style={styles.actionCaption}>{item.bookmarked_by_me ? 'Salvo' : 'Salvar'}</Text>
+              </Pressable>
             </View>
           </View>
         </View>
@@ -259,7 +283,7 @@ export default function ClipsScreen() {
 
       <View pointerEvents="box-none" style={styles.chrome}>
         <View style={styles.header}>
-          <View style={styles.titleLine}><Text style={styles.brandMark}>K</Text><Text style={styles.title}>Clips</Text></View>
+          <View style={styles.titleLine}><Image source={require('../../assets/images/favicon-k.png')} style={styles.brandIcon} contentFit="contain" accessibilityLabel="K" /><Text style={styles.title}>Clips</Text></View>
           <View style={styles.headerActions}>
             <Pressable onPress={() => router.push('/(tabs)/clips-create' as never)} style={styles.headerButton} accessibilityRole="button" accessibilityLabel="Criar vídeo curto"><Camera size={22} color={colors.white} strokeWidth={1.8} /></Pressable>
             <Pressable onPress={() => setSearchOpen((value) => !value)} style={styles.headerButton} accessibilityRole="button" accessibilityLabel="Buscar vídeos e hashtags">{searchOpen ? <X size={22} color={colors.white} /> : <Search size={22} color={colors.white} strokeWidth={1.8} />}</Pressable>
@@ -272,6 +296,15 @@ export default function ClipsScreen() {
           </View>
         ) : null}
       </View>
+
+      {publishNotice ? (
+        <View style={styles.publishNotice} accessibilityRole="alert">
+          <Text style={styles.publishNoticeText}>{publishNotice}</Text>
+          <Pressable onPress={() => setDismissPublishNotice(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Fechar aviso">
+            <X size={18} color={colors.white} />
+          </Pressable>
+        </View>
+      ) : null}
 
       <CommentsModal visible={commentsPostId !== null} postId={commentsPostId} onClose={() => setCommentsPostId(null)} onCommentAdded={(postId) => setVideos((current) => current.map((post) => post.id === postId ? { ...post, comments_count: post.comments_count + 1 } : post))} />
     </SafeAreaView>
@@ -289,11 +322,13 @@ const styles = StyleSheet.create({
   clipOverlay: { ...StyleSheet.absoluteFill, justifyContent: 'flex-end', paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
   header: { minHeight: 54, paddingHorizontal: spacing.lg, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  brandMark: { color: colors.white, fontSize: 32, lineHeight: 36, fontWeight: typography.fontWeight.extrabold, letterSpacing: -3 },
+  brandIcon: { width: 32, height: 32 },
   title: { color: colors.white, fontSize: typography.fontSize.lg, fontWeight: typography.fontWeight.bold },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   headerButton: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: 'rgba(8,8,10,0.12)' },
   chrome: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10 },
+  publishNotice: { position: 'absolute', zIndex: 12, top: 60, left: spacing.md, right: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.md, borderWidth: 1, borderColor: 'rgba(216,180,254,0.42)', backgroundColor: 'rgba(25,14,35,0.94)' },
+  publishNoticeText: { flex: 1, color: colors.white, fontSize: typography.fontSize.xs, lineHeight: typography.lineHeight.sm },
   searchPanel: { marginHorizontal: spacing.md, marginTop: spacing.xs, padding: spacing.md, borderRadius: radius.lg, backgroundColor: 'rgba(10,10,12,0.9)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
   searchRow: { minHeight: 42, paddingHorizontal: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderRadius: radius.full, backgroundColor: 'rgba(255,255,255,0.08)' },
   searchInput: { flex: 1, color: colors.textPrimary, fontSize: typography.fontSize.sm, paddingVertical: spacing.sm },

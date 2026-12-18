@@ -8,9 +8,11 @@ interface AuthContextValue {
   session: Session | null;
   profile: Profile | null;
   loading: boolean;
+  sessionConfirmed: boolean;
   isDemoMode: boolean;
   refreshProfile: () => Promise<Profile | null>;
   signOut: () => Promise<void>;
+  continueSavedSession: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -23,6 +25,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sessionConfirmed, setSessionConfirmed] = useState(false);
 
   const refreshProfile = useCallback(async (): Promise<Profile | null> => {
     try {
@@ -76,9 +79,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange(async (event, nextSession) => {
       if (!mounted) return;
       setSession(nextSession);
+      if (event === 'SIGNED_IN') setSessionConfirmed(true);
+      if (event === 'SIGNED_OUT') setSessionConfirmed(false);
 
       if (nextSession) {
         const loadedProfile = await authService.getCurrentProfile();
@@ -99,7 +104,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await authService.signOut();
     setSession(null);
     setProfile(null);
+    setSessionConfirmed(false);
   }, []);
+
+  const continueSavedSession = useCallback(() => setSessionConfirmed(true), []);
 
   return (
     <AuthContext.Provider
@@ -107,9 +115,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         session,
         profile,
         loading,
+        sessionConfirmed,
         isDemoMode: !isSupabaseConfigured,
         refreshProfile,
         signOut,
+        continueSavedSession,
       }}
     >
       {children}

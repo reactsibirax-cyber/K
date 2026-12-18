@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { ArrowLeft, KeyRound, Pencil, Sparkles } from 'lucide-react-native';
+import { ArrowLeft, KeyRound, Pencil, ShieldCheck, Sparkles } from 'lucide-react-native';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -35,6 +35,13 @@ export default function AccountSettingsScreen() {
             <Text style={styles.detail}>Gerencie pelo Google ou pela sua Conta Apple.</Text>
           </View>
         </View>
+        <Pressable accessibilityRole="button" style={styles.row} onPress={() => router.push('/mfa?mode=manage')}>
+          <ShieldCheck size={19} color={colors.accent} />
+          <View style={styles.copy}>
+            <Text style={styles.label}>Verificação em duas etapas</Text>
+            <Text style={styles.detail}>Proteja sua conta com um aplicativo autenticador.</Text>
+          </View>
+        </Pressable>
         <Pressable style={styles.row} onPress={() => router.push('/close-friends')}>
           <Sparkles size={19} color={colors.closeFriends} />
           <View style={styles.copy}>

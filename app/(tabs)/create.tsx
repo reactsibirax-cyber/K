@@ -59,7 +59,6 @@ export default function CreatePostScreen() {
         mediaTypes: ['images', 'videos'],
         allowsEditing: false,
         allowsMultipleSelection: true,
-        selectionLimit: 10,
         quality: 0.85,
       });
 
@@ -74,10 +73,7 @@ export default function CreatePostScreen() {
         durationSeconds: asset.duration ? Math.round(asset.duration / 1000) : null,
       }));
 
-      if (mapped.length > 10 - selectedMedia.length) {
-        setError('Você pode publicar até 10 mídias. Parte da seleção não foi adicionada.');
-      }
-      setSelectedMedia((prev) => [...prev, ...mapped].slice(0, 10));
+      setSelectedMedia((prev) => [...prev, ...mapped]);
     } catch {
       setError('Não foi possível abrir a galeria. Tente novamente ou confira as permissões do aparelho.');
     }
@@ -95,13 +91,8 @@ export default function CreatePostScreen() {
         mediaTypes: ['images', 'videos'],
         allowsEditing: false,
         quality: 0.9,
-        videoMaxDuration: 30,
       });
       if (result.canceled || !result.assets?.[0]) return;
-      if (selectedMedia.length >= 10) {
-        setError('O limite do carrossel é 10 mídias. Remova uma antes de capturar outra.');
-        return;
-      }
       const asset = result.assets[0];
       setSelectedMedia((prev) => [...prev, {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -232,7 +223,7 @@ export default function CreatePostScreen() {
                 </View>
                 <Text style={styles.pickerTitle}>Compartilhe uma foto ou vídeo</Text>
                 <Text style={styles.pickerSubtitle}>
-                  Escolha até 10 itens para criar um carrossel ou publique uma mídia única.
+                  Escolha uma ou mais fotos e vídeos para compartilhar.
                 </Text>
                 <View style={styles.mediaActions}>
                   <Pressable onPress={() => void handleCaptureMedia()} style={styles.mediaActionButton}><Camera size={17} color={colors.white} /><Text style={styles.mediaActionText}>Câmera</Text></Pressable>
@@ -243,14 +234,12 @@ export default function CreatePostScreen() {
               <View style={styles.mediaSection}>
                 <View style={styles.mediaSectionHeader}>
                   <Text style={styles.sectionLabel}>
-                    Mídias selecionadas ({selectedMedia.length}/10)
+                    Mídias selecionadas ({selectedMedia.length})
                   </Text>
-                  {selectedMedia.length < 10 ? (
-                    <View style={styles.addMediaActions}>
-                      <Pressable onPress={() => void handleCaptureMedia()} hitSlop={8}><Text style={styles.addMoreText}>Câmera</Text></Pressable>
-                      <Pressable onPress={() => void handlePickMedia()} hitSlop={8}><Text style={styles.addMoreText}>+ Galeria</Text></Pressable>
-                    </View>
-                  ) : null}
+                  <View style={styles.addMediaActions}>
+                    <Pressable onPress={() => void handleCaptureMedia()} hitSlop={8}><Text style={styles.addMoreText}>Câmera</Text></Pressable>
+                    <Pressable onPress={() => void handlePickMedia()} hitSlop={8}><Text style={styles.addMoreText}>+ Galeria</Text></Pressable>
+                  </View>
                 </View>
 
                 <ScrollView

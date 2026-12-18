@@ -8,6 +8,7 @@ export interface StoryWebCameraHandle {
   takePhoto: () => void;
   startRecording: (mode: Exclude<StoryCaptureMode, 'photo'>) => void;
   stopRecording: () => void;
+  setTorch: (enabled: boolean) => Promise<boolean>;
 }
 
 interface StoryWebCameraProps {
@@ -208,6 +209,9 @@ export const StoryWebCamera = forwardRef<StoryWebCameraHandle, StoryWebCameraPro
           height: { ideal: 1280 },
           frameRate: { ideal: 30, max: 30 },
         };
+        // Let the browser release the previous device track before reopening after a camera flip.
+        await wait(140);
+        if (cancelled) return;
         stream = await navigator.mediaDevices.getUserMedia({
           audio: false,
           video: videoConstraints,
@@ -256,6 +260,7 @@ export const StoryWebCamera = forwardRef<StoryWebCameraHandle, StoryWebCameraPro
       if (stopTimerRef.current) clearTimeout(stopTimerRef.current);
       if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
       recordingRequestRef.current = false;
+      callbacksRef.current.onRecordingChange(false);
       stopStream(streamRef.current);
       streamRef.current = null;
       stopStream(audioStreamRef.current);
@@ -285,12 +290,13 @@ export const StoryWebCamera = forwardRef<StoryWebCameraHandle, StoryWebCameraPro
     },
     startRecording(mode) {
       const stream = streamRef.current;
-      if (!stream || recorderRef.current) return;
+      if (!stream || recorderRef.current || recordingRequestRef.current) return;
       if (typeof MediaRecorder === 'undefined') {
         callbacksRef.current.onError('Este navegador não oferece gravação de vídeo. Escolha um vídeo da galeria.');
         return;
       }
       recordingRequestRef.current = true;
+      callbacksRef.current.onRecordingChange(true);
       const generation = captureGenerationRef.current;
       void (async () => {
       try {
@@ -299,11 +305,13 @@ export const StoryWebCamera = forwardRef<StoryWebCameraHandle, StoryWebCameraPro
           audioStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
         } catch {
           recordingRequestRef.current = false;
+          callbacksRef.current.onRecordingChange(false);
           callbacksRef.current.onError('Permita o acesso ao microfone para gravar um Story com som.');
           return;
         }
         if (!recordingRequestRef.current || generation !== captureGenerationRef.current || streamRef.current !== stream) {
           recordingRequestRef.current = false;
+          callbacksRef.current.onRecordingChange(false);
           stopStream(audioStream);
           return;
         }
@@ -353,12 +361,14 @@ export const StoryWebCamera = forwardRef<StoryWebCameraHandle, StoryWebCameraPro
         recorder.start(250);
         recorderRef.current = recorder;
         callbacksRef.current.onRecordingChange(true);
-        const maxDuration = mode === 'boomerang' ? 1300 : 30_000;
-        stopTimerRef.current = setTimeout(() => {
-          if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
-        }, maxDuration);
+        if (mode === 'boomerang') {
+          stopTimerRef.current = setTimeout(() => {
+            if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
+          }, 1300);
+        }
       } catch {
         recordingRequestRef.current = false;
+        callbacksRef.current.onRecordingChange(false);
         stopStream(audioStreamRef.current);
         audioStreamRef.current = null;
         callbacksRef.current.onError('A gravação não é compatível com este navegador. Escolha um vídeo da galeria.');
@@ -370,6 +380,19 @@ export const StoryWebCamera = forwardRef<StoryWebCameraHandle, StoryWebCameraPro
       if (stopTimerRef.current) clearTimeout(stopTimerRef.current);
       stopTimerRef.current = null;
       if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
+      else callbacksRef.current.onRecordingChange(false);
+    },
+    async setTorch(enabled) {
+      const track = streamRef.current?.getVideoTracks()[0];
+      if (!track || typeof track.getCapabilities !== 'function') return false;
+      const capabilities = track.getCapabilities() as MediaTrackCapabilities & { torch?: boolean };
+      if (!capabilities.torch) return false;
+      try {
+        await track.applyConstraints({ advanced: [{ torch: enabled } as MediaTrackConstraintSet] });
+        return true;
+      } catch {
+        return false;
+      }
     },
   }), []);
 

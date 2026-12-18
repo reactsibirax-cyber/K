@@ -4,9 +4,10 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import 'react-native-reanimated';
-import { AccessibilityInfo, Animated, Image, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Animated, Image, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '@/src/context/AuthContext';
+import { mfaService } from '@/src/services/mfaService';
 import { colors } from '@/src/theme/tokens';
 
 export { ErrorBoundary } from 'expo-router';
@@ -18,7 +19,7 @@ export const unstable_settings = {
 SplashScreen.preventAutoHideAsync();
 
 function RootNavigator() {
-  const { profile, loading } = useAuth();
+  const { profile, session, sessionConfirmed, loading } = useAuth();
   const segments = useSegments();
   const router = useRouter();
   const [pulse] = useState(() => new Animated.Value(0));
@@ -26,6 +27,26 @@ function RootNavigator() {
   const [flare] = useState(() => new Animated.Value(0));
   const [reducedMotion, setReducedMotion] = useState(false);
   const [introFinished, setIntroFinished] = useState(false);
+  const [mfaReadyFor, setMfaReadyFor] = useState<string | null>(null);
+  const [mfaMustChallenge, setMfaMustChallenge] = useState(false);
+
+  useEffect(() => {
+    if (!session || !profile || !sessionConfirmed) return;
+    let active = true;
+    setMfaReadyFor(null);
+    void mfaService.getStatus().then((status) => {
+      if (!active) return;
+      setMfaMustChallenge(status.requiresChallenge);
+      setMfaReadyFor(session.user.id);
+    }).catch(() => {
+      if (!active) return;
+      // Fail closed: do not enter the app if the account's second-factor state
+      // cannot be confirmed from Supabase.
+      setMfaMustChallenge(true);
+      setMfaReadyFor(session.user.id);
+    });
+    return () => { active = false; };
+  }, [profile?.id, session?.access_token, session?.user.id, sessionConfirmed]);
 
   useEffect(() => {
     let mounted = true;
@@ -76,6 +97,7 @@ function RootNavigator() {
     if (loading) return;
 
     const inAuthGroup = segments[0] === '(auth)' || segments[0] === 'auth';
+    const inMfaScreen = segments[0] === 'mfa';
     const inProfileSetup = String(segments[1] ?? '') === 'complete-profile';
     if (!profile && !inAuthGroup) {
       router.replace('/(auth)/login');
@@ -83,10 +105,16 @@ function RootNavigator() {
       router.replace('/(auth)/complete-profile' as never);
     } else if (profile?.profile_completed !== false && inProfileSetup) {
       router.replace('/(tabs)' as never);
-    } else if (profile && inAuthGroup && !inProfileSetup) {
+    } else if (profile && session && !sessionConfirmed && !inAuthGroup) {
+      router.replace('/(auth)/login');
+    } else if (profile && session && sessionConfirmed && mfaReadyFor !== session.user.id) {
+      return;
+    } else if (profile && session && sessionConfirmed && mfaMustChallenge && !inMfaScreen) {
+      router.replace('/mfa?mode=challenge');
+    } else if (profile && inAuthGroup && !inProfileSetup && (!session || sessionConfirmed) && !mfaMustChallenge) {
       router.replace('/(tabs)');
     }
-  }, [loading, profile, router, segments]);
+  }, [loading, mfaMustChallenge, mfaReadyFor, profile, router, segments, session, sessionConfirmed]);
 
   if (loading || !introFinished) {
     return (
@@ -108,6 +136,10 @@ function RootNavigator() {
         <View style={styles.loadingDots}><View style={styles.loadingDot} /><View style={[styles.loadingDot, styles.loadingDotSecond]} /><View style={[styles.loadingDot, styles.loadingDotThird]} /></View>
       </View>
     );
+  }
+
+  if (profile && session && sessionConfirmed && mfaReadyFor !== session.user.id) {
+    return <View style={styles.loadingScreen}><ActivityIndicator size="large" color={colors.accent} /><Text style={styles.loadingTagline}>Verificando a segurança da conta…</Text></View>;
   }
 
   return (
@@ -138,6 +170,7 @@ function RootNavigator() {
       />
       <Stack.Screen name="close-friends" options={{ headerShown: false }} />
       <Stack.Screen name="account-settings" options={{ headerShown: false }} />
+      <Stack.Screen name="mfa" options={{ headerShown: false, animation: 'fade_from_bottom' }} />
       <Stack.Screen name="verification-request" options={{ headerShown: false, animation: 'fade_from_bottom' }} />
       <Stack.Screen name="admin" options={{ headerShown: false, animation: 'fade_from_bottom' }} />
       <Stack.Screen name="chat/[id]" options={{ headerShown: false }} />

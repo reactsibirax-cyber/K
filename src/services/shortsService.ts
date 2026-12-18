@@ -8,6 +8,11 @@ export interface TrendingHashtag {
   videosCount: number;
 }
 
+export interface CreateShortVideoResult {
+  post: Post;
+  hashtagsIndexed: boolean;
+}
+
 export function extractHashtags(text: string): string[] {
   return [...new Set(Array.from(text.matchAll(/#([\p{L}\p{N}_]{1,50})/gu), (match) =>
     match[1].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(),
@@ -58,7 +63,7 @@ export const shortsService = {
       .sort((a, b) => b.videosCount - a.videosCount).slice(0, 12);
   },
 
-  async createVideo(uri: string, caption: string): Promise<Post> {
+  async createVideo(uri: string, caption: string): Promise<CreateShortVideoResult> {
     if (!uri.trim()) throw new Error('Escolha um vídeo curto.');
     if (!isSupabaseConfigured) throw new Error('A criação de K Clips precisa do Supabase conectado.');
     const uploaded = await feedService.uploadMedia({ uri, bucket: 'media', mediaType: 'video' });
@@ -68,8 +73,11 @@ export const shortsService = {
       media: [{ media_url: uploaded, media_type: 'video', order_index: 0 }],
     });
     const tags = extractHashtags(caption);
+    if (tags.length === 0) return { post, hashtagsIndexed: true };
     const { error } = await supabase.rpc('set_short_video_hashtags', { short_post_id: post.id, hashtag_names: tags });
-    assertNoError(error, 'O vídeo foi publicado, mas não foi possível salvar suas hashtags.');
-    return post;
+    // The video/post are already durable at this point. A missing migration or a
+    // transient hashtag-index failure must not look like a failed publication:
+    // retrying would create a duplicate post.
+    return { post, hashtagsIndexed: !error };
   },
 };

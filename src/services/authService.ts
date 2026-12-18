@@ -101,7 +101,7 @@ export const authService = {
       const redirectTo = getOAuthRedirectUrl();
       const { error } = await supabase.auth.signInWithOAuth({
         provider,
-        options: { redirectTo },
+        options: { redirectTo, queryParams: { prompt: 'select_account' } },
       });
       assertNoError(error, 'Não foi possível iniciar a autenticação OAuth.');
       return null;
@@ -113,6 +113,7 @@ export const authService = {
       provider,
       options: {
         redirectTo,
+        queryParams: { prompt: 'select_account' },
         skipBrowserRedirect: true,
       },
     });

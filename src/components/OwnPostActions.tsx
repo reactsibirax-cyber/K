@@ -1,6 +1,6 @@
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import React, { useState } from 'react';
-import { Pencil, Trash2 } from 'lucide-react-native';
+import { Ellipsis, Pencil, Trash2 } from 'lucide-react-native';
 import type { Post } from '@/src/types/database';
 import { colors, radius, spacing, typography } from '@/src/theme/tokens';
 import { postManagementService } from '@/src/services/postManagementService';
@@ -13,6 +13,7 @@ interface Props {
 
 /** Mount only when post.user_id equals the authenticated profile id. */
 export function OwnPostActions({ post, onUpdated, onDeleted }: Props) {
+  const [menuOpen, setMenuOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [caption, setCaption] = useState(post.caption ?? '');
@@ -52,14 +53,44 @@ export function OwnPostActions({ post, onUpdated, onDeleted }: Props) {
   };
 
   return (
-    <View style={styles.row}>
-      <Pressable accessibilityRole="button" disabled={busy} onPress={() => { setCaption(post.caption ?? ''); setLocation(post.location ?? ''); setEditorOpen(true); }} style={styles.action}>
-        <Pencil size={15} color={colors.textSecondary} /><Text style={styles.label}>Editar</Text>
+    <View style={styles.container}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Abrir opções da publicação"
+        accessibilityState={{ expanded: menuOpen }}
+        disabled={busy}
+        onPress={() => setMenuOpen(true)}
+        style={({ pressed }) => [styles.menuButton, pressed && styles.menuButtonPressed]}
+        hitSlop={8}
+      >
+        <Ellipsis size={22} color={colors.textPrimary} />
       </Pressable>
-      <Pressable accessibilityRole="button" disabled={busy} onPress={() => setConfirmDelete(true)} style={styles.action}>
-        <Trash2 size={15} color={colors.danger} /><Text style={[styles.label, { color: colors.danger }]}>Excluir</Text>
-      </Pressable>
-      {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
+        <View style={styles.menuBackdrop}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Fechar opções" style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
+          <View style={styles.menuCard}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => { setMenuOpen(false); setCaption(post.caption ?? ''); setLocation(post.location ?? ''); setEditorOpen(true); }}
+              style={({ pressed }) => [styles.menuAction, pressed && styles.menuActionPressed]}
+            >
+              <Pencil size={18} color={colors.textPrimary} />
+              <Text style={styles.menuLabel}>Editar publicação</Text>
+            </Pressable>
+            <View style={styles.menuDivider} />
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => { setMenuOpen(false); setConfirmDelete(true); }}
+              style={({ pressed }) => [styles.menuAction, pressed && styles.menuActionPressed]}
+            >
+              <Trash2 size={18} color={colors.danger} />
+              <Text style={[styles.menuLabel, styles.deleteLabel]}>Excluir publicação</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
       <Modal visible={editorOpen} transparent animationType="slide" onRequestClose={() => setEditorOpen(false)}>
         <View style={styles.backdrop}>
           <View style={styles.card}>
@@ -92,8 +123,16 @@ export function OwnPostActions({ post, onUpdated, onDeleted }: Props) {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, flexWrap: 'wrap' },
-  action: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 36 },
+  container: { alignItems: 'center', justifyContent: 'center' },
+  menuButton: { width: 36, height: 36, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
+  menuButtonPressed: { backgroundColor: colors.surface, opacity: 0.8 },
+  menuBackdrop: { flex: 1, justifyContent: 'flex-end', padding: spacing.md, backgroundColor: 'rgba(0,0,0,0.48)' },
+  menuCard: { width: '100%', maxWidth: 520, alignSelf: 'center', backgroundColor: colors.surfaceElevated, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, paddingHorizontal: spacing.md, paddingVertical: spacing.xs, marginBottom: spacing.md },
+  menuAction: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.sm },
+  menuActionPressed: { opacity: 0.68 },
+  menuLabel: { color: colors.textPrimary, fontSize: typography.fontSize.md, fontWeight: typography.fontWeight.semibold },
+  deleteLabel: { color: colors.danger },
+  menuDivider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.borderSubtle, marginHorizontal: spacing.sm },
   label: { color: colors.textSecondary, fontSize: typography.fontSize.sm },
   error: { color: colors.danger, fontSize: typography.fontSize.sm, flexShrink: 1 },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.72)', justifyContent: 'center', padding: spacing.lg },

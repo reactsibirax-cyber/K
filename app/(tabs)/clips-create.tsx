@@ -23,7 +23,7 @@ export default function CreateClipScreen() {
   const chooseVideo = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) { setError('Permita o acesso à galeria para escolher um vídeo.'); return; }
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'], videoMaxDuration: 60, quality: 0.85 });
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'], quality: 0.85 });
     if (!result.canceled && result.assets[0]) { setUri(result.assets[0].uri); setError(null); }
   };
 
@@ -31,8 +31,11 @@ export default function CreateClipScreen() {
     if (!uri) { setError('Escolha um vídeo antes de publicar.'); return; }
     setSaving(true); setError(null);
     try {
-      await shortsService.createVideo(uri, caption);
-      router.replace('/(tabs)/clips' as never);
+      const result = await shortsService.createVideo(uri, caption);
+      router.replace({
+        pathname: '/(tabs)/clips',
+        params: result.hashtagsIndexed ? {} : { notice: 'hashtags-pending' },
+      } as never);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Não foi possível publicar seu vídeo.');
     } finally { setSaving(false); }
@@ -44,7 +47,7 @@ export default function CreateClipScreen() {
         <View style={styles.header}><Pressable onPress={() => router.back()} accessibilityLabel="Voltar"><ArrowLeft size={22} color={colors.textPrimary}/></Pressable><Text style={styles.title}>Novo K Clip</Text><Clapperboard size={21} color={colors.accent}/></View>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Pressable onPress={() => void chooseVideo()} style={styles.mediaBox}>
-            {uri ? <VideoPreview uri={uri}/> : <View style={styles.pickPlaceholder}><Film size={38} color={colors.accent}/><Text style={styles.pickTitle}>Escolha um vídeo curto</Text><Text style={styles.pickHint}>Até 60 segundos</Text><View style={styles.pickAction}><Upload size={16} color={colors.white}/><Text style={styles.pickActionText}>Abrir galeria</Text></View></View>}
+            {uri ? <VideoPreview uri={uri}/> : <View style={styles.pickPlaceholder}><Film size={38} color={colors.accent}/><Text style={styles.pickTitle}>Escolha um vídeo</Text><Text style={styles.pickHint}>Compartilhe um vídeo do seu aparelho</Text><View style={styles.pickAction}><Upload size={16} color={colors.white}/><Text style={styles.pickActionText}>Abrir galeria</Text></View></View>}
           </Pressable>
           {uri ? <Pressable onPress={() => void chooseVideo()} style={styles.change}><Text style={styles.changeText}>Trocar vídeo</Text></Pressable> : null}
           <Text style={styles.fieldLabel}>Legenda e hashtags</Text>

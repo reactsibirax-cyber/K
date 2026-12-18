@@ -2,11 +2,12 @@ import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
 import {
   MessageCircle,
+  SquarePen,
   Search,
   UserPlus,
   X,
 } from 'lucide-react-native';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -47,6 +48,7 @@ export default function DirectsScreen() {
   const [userResults, setUserResults] = useState<Profile[]>([]);
   const [searchingUsers, setSearchingUsers] = useState(false);
   const [startingChatId, setStartingChatId] = useState<string | null>(null);
+  const userSearchRequestRef = useRef(0);
 
   const loadConversations = useCallback(async () => {
     try {
@@ -107,16 +109,17 @@ export default function DirectsScreen() {
   }, [conversations, searchQuery]);
 
   const loadUserCandidates = useCallback(async (query: string) => {
+    const requestId = ++userSearchRequestRef.current;
     setSearchingUsers(true);
     try {
       const profile = await authService.getCurrentProfile();
       const currentUserId = profile?.id ?? DEMO_CURRENT_USER_ID;
       const results = await searchAvailableProfiles(query, currentUserId);
-      setUserResults(results);
+      if (requestId === userSearchRequestRef.current) setUserResults(results);
     } catch {
-      setUserResults([]);
+      if (requestId === userSearchRequestRef.current) setUserResults([]);
     } finally {
-      setSearchingUsers(false);
+      if (requestId === userSearchRequestRef.current) setSearchingUsers(false);
     }
   }, []);
 
@@ -153,32 +156,34 @@ export default function DirectsScreen() {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Directs</Text>
+        <View style={styles.headerCopy}>
+          <Text style={styles.headerTitle}>Mensagens</Text>
+        </View>
         <Pressable
           onPress={openNewChatModal}
           style={({ pressed }) => [
             styles.newChatButton,
-            pressed && styles.pressed,
+            pressed && styles.pressedAction,
           ]}
           accessibilityRole="button"
           accessibilityLabel="Iniciar nova conversa"
         >
-          <UserPlus size={16} color={colors.white} />
-          <Text style={styles.newChatText}>Nova</Text>
+          <SquarePen size={20} color={colors.textPrimary} strokeWidth={1.8} />
         </Pressable>
       </View>
 
       <View style={styles.container}>
         {/* Barra de busca */}
         <View style={styles.searchBar}>
-          <Search size={18} color={colors.textMuted} />
+          <Search size={18} color={colors.textSecondary} strokeWidth={1.8} />
           <TextInput
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Buscar conversas..."
+            placeholder="Pesquisar conversas..."
             placeholderTextColor={colors.textMuted}
             style={styles.searchInput}
             autoCapitalize="none"
+            accessibilityLabel="Pesquisar conversas"
           />
           {Boolean(searchQuery) && (
             <Pressable onPress={() => setSearchQuery('')} hitSlop={8}>
@@ -216,8 +221,12 @@ export default function DirectsScreen() {
                 </View>
                 <Text style={styles.emptyTitle}>Nenhuma conversa ainda</Text>
                 <Text style={styles.emptySubtitle}>
-                  Toque em "Nova" para enviar uma mensagem direta.
+                  Comece uma conversa com alguém da comunidade K.
                 </Text>
+                <Pressable onPress={openNewChatModal} style={({ pressed }) => [styles.emptyAction, pressed && styles.pressedAction]} accessibilityRole="button">
+                  <UserPlus size={17} color={colors.white} />
+                  <Text style={styles.emptyActionText}>Nova conversa</Text>
+                </Pressable>
               </View>
             }
             renderItem={({ item }) => {
@@ -234,7 +243,7 @@ export default function DirectsScreen() {
                   }
                   style={({ pressed }) => [
                     styles.convRow,
-                    pressed && styles.pressed,
+                    pressed && styles.pressedRow,
                   ]}
                 >
                   <View style={styles.avatarWrapper}>
@@ -259,7 +268,7 @@ export default function DirectsScreen() {
                       <Text style={styles.convName} numberOfLines={1}>
                         {other?.display_name ?? other?.username ?? 'Usuário'}
                       </Text>
-                      <Text style={styles.convTime}>
+                      <Text style={[styles.convTime, hasUnread && styles.convTimeUnread]}>
                         {formatRelativeTime(item.last_message_at)}
                       </Text>
                     </View>
@@ -389,57 +398,63 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   header: {
-    height: layout.headerHeight,
+    minHeight: layout.headerHeight + 2,
+    width: '100%',
+    maxWidth: layout.maxContentWidth,
+    alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.lg,
     borderBottomWidth: 1,
     borderBottomColor: colors.borderSubtle,
+    backgroundColor: colors.background,
+  },
+  headerCopy: {
+    flex: 1,
   },
   headerTitle: {
     color: colors.textPrimary,
-    fontSize: typography.fontSize.xl,
+    fontSize: 23,
     fontWeight: typography.fontWeight.extrabold,
+    letterSpacing: -0.45,
   },
   newChatButton: {
-    flexDirection: 'row',
+    width: 42,
+    height: 42,
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.accent,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.full,
-  },
-  newChatText: {
-    color: colors.white,
-    fontSize: typography.fontSize.xs,
-    fontWeight: typography.fontWeight.bold,
+    justifyContent: 'center',
+    borderRadius: 14,
+    backgroundColor: '#17171D',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
   },
   container: {
     flex: 1,
     maxWidth: layout.maxContentWidth,
     width: '100%',
     alignSelf: 'center',
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: 0,
     paddingTop: spacing.md,
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    backgroundColor: colors.surface,
+    backgroundColor: '#17171C',
     borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.full,
+    borderColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 15,
     paddingHorizontal: spacing.lg,
-    height: 44,
+    height: 46,
     marginBottom: spacing.md,
+    marginHorizontal: spacing.lg,
   },
   searchInput: {
     flex: 1,
     color: colors.textPrimary,
-    fontSize: typography.fontSize.md,
+    fontSize: typography.fontSize.sm,
+    paddingVertical: spacing.sm,
   },
   errorBanner: {
     backgroundColor: colors.dangerSoft,
@@ -460,27 +475,31 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingBottom: spacing.xxl,
-    gap: spacing.sm,
   },
   convRow: {
+    minHeight: 78,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radius.lg,
-    padding: spacing.md,
+    backgroundColor: colors.background,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(255,255,255,0.11)',
   },
   pressed: {
     opacity: 0.8,
   },
+  pressedRow: { opacity: 0.72, backgroundColor: 'rgba(255,255,255,0.035)' },
+  pressedAction: { opacity: 0.78, transform: [{ scale: 0.97 }] },
   avatarWrapper: {
-    width: 52,
-    height: 52,
+    width: 54,
+    height: 54,
     borderRadius: radius.full,
     position: 'relative',
-    backgroundColor: colors.surfaceElevated,
+    backgroundColor: '#1C1B22',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
   },
   avatarImage: {
     width: '100%',
@@ -512,7 +531,7 @@ const styles = StyleSheet.create({
   },
   convBody: {
     flex: 1,
-    gap: 4,
+    gap: 5,
   },
   convTopRow: {
     flexDirection: 'row',
@@ -530,6 +549,7 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontSize: typography.fontSize.xs,
   },
+  convTimeUnread: { color: '#C084FC' },
   convBottomRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -560,15 +580,18 @@ const styles = StyleSheet.create({
     fontWeight: typography.fontWeight.bold,
   },
   emptyBox: {
-    paddingVertical: spacing.xxxl,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: 74,
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.md,
   },
   emptyIconCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: radius.full,
-    backgroundColor: colors.accentSoft,
+    width: 68,
+    height: 68,
+    borderRadius: 22,
+    backgroundColor: 'rgba(139,34,232,0.13)',
+    borderWidth: 1,
+    borderColor: 'rgba(192,132,252,0.18)',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.xs,
@@ -582,6 +605,24 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontSize: typography.fontSize.sm,
     textAlign: 'center',
+    lineHeight: typography.lineHeight.md,
+    maxWidth: 280,
+  },
+  emptyAction: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+    paddingHorizontal: spacing.lg,
+    borderRadius: 14,
+    backgroundColor: '#7E22CE',
+  },
+  emptyActionText: {
+    color: colors.white,
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.bold,
   },
   modalBackdrop: {
     flex: 1,

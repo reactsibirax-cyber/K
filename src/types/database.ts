@@ -58,6 +58,7 @@ export interface Post {
   author?: Profile;
   media?: PostMedia[];
   liked_by_me?: boolean;
+  bookmarked_by_me?: boolean;
   social?: PostSocialData;
 }
 

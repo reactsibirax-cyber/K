@@ -70,7 +70,7 @@ export default function VerificationRequestScreen() {
     try {
       if (isSupabaseConfigured) {
         const expectedPath = `${profile.id}/identity-document`;
-        if (status && status !== 'pending') {
+        if (status !== 'pending') {
           const { error: oldDocumentError } = await supabase.storage
             .from('verification-documents')
             .remove([expectedPath]);

@@ -31,6 +31,20 @@ export const isSupabaseConfigured: boolean =
   !supabaseUrl.includes('your-project-id') &&
   !supabaseAnonKey.includes('your-anon-key');
 
+/** Endpoint TUS público do projeto; usa host Storage direto quando o domínio é Supabase. */
+export function getResumableStorageEndpoint(): string | null {
+  if (!isSupabaseConfigured) return null;
+  try {
+    const endpoint = new URL(`${supabaseUrl.replace(/\/+$/, '')}/storage/v1/upload/resumable`);
+    if (/\.supabase\.(co|in|red)$/.test(endpoint.hostname) && !endpoint.hostname.includes('storage.supabase.')) {
+      endpoint.hostname = endpoint.hostname.replace('supabase.', 'storage.supabase.');
+    }
+    return endpoint.toString();
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Adaptador de storage seguro para SSR/Web (onde `window` pode não existir) e React Native.
  */

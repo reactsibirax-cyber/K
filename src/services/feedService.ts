@@ -13,6 +13,7 @@ import {
 } from '@/src/services/serviceHelpers';
 import type { Comment, MediaType, Post, PostMedia, PostType } from '@/src/types/database';
 import { socialFormatsService } from '@/src/services/socialFormatsService';
+import { uploadResumableIfSupported } from '@/src/services/resumableStorageUpload';
 
 export interface GetFeedPostsParams {
   page?: number;
@@ -59,6 +60,33 @@ function guessContentType(uri: string, mediaType: MediaType): string {
   if (lower.endsWith('.heic')) return 'image/heic';
   if (lower.endsWith('.heif')) return 'image/heif';
   return 'image/jpeg';
+}
+
+function normalizeUploadContentType(
+  detectedMimeType: string | undefined,
+  uri: string,
+  mediaType: MediaType,
+): string {
+  const normalized = detectedMimeType?.split(';', 1)[0]?.trim().toLowerCase();
+  const expectedPrefix = mediaType === 'video' ? 'video/' : 'image/';
+  // Browsers and Android content providers sometimes report application/octet-stream.
+  // Prefer the asset URI's extension in that case so Storage receives a usable MIME type.
+  if (normalized?.startsWith(expectedPrefix)) return normalized;
+  return guessContentType(uri, mediaType);
+}
+
+function uploadErrorMessage(message: string, bucket: string): string {
+  const normalized = message.toLowerCase();
+  if (normalized.includes('bucket not found') || normalized.includes('bucket') && normalized.includes('not found')) {
+    return `O armazenamento “${bucket}” não existe neste projeto Supabase. Aplique a migration que cria esse bucket e tente novamente.`;
+  }
+  if (normalized.includes('mime') || normalized.includes('content type') || normalized.includes('not allowed')) {
+    return 'O Supabase recusou o formato deste arquivo. Tente exportar a mídia como JPG, PNG, MP4 ou MOV e enviar novamente.';
+  }
+  if (normalized.includes('too large') || normalized.includes('payload') || normalized.includes('size limit') || normalized.includes('entity too large')) {
+    return 'O arquivo excede o limite de tamanho configurado no Supabase. Aumente o limite do bucket/projeto ou envie uma versão menor.';
+  }
+  return message;
 }
 
 function extensionFromMimeType(mimeType: string, mediaType: MediaType): string {
@@ -120,21 +148,23 @@ export const feedService = {
     if (posts.length === 0) return [];
 
     let likedPostIds = new Set<string>();
+    let bookmarkedPostIds = new Set<string>();
     if (user) {
       const postIds = posts.map((p) => p.id);
-      const { data: likesData } = await supabase
-        .from('likes')
-        .select('post_id')
-        .eq('user_id', user.id)
-        .in('post_id', postIds);
+      const [{ data: likesData }, { data: bookmarksData }] = await Promise.all([
+        supabase.from('likes').select('post_id').eq('user_id', user.id).in('post_id', postIds),
+        supabase.from('post_bookmarks').select('post_id').eq('user_id', user.id).in('post_id', postIds),
+      ]);
 
       likedPostIds = new Set((likesData ?? []).map((row) => row.post_id as string));
+      bookmarkedPostIds = new Set((bookmarksData ?? []).map((row) => row.post_id as string));
     }
 
     const decorated = posts.map((post) => ({
       ...post,
       media: [...(post.media ?? [])].sort((a, b) => a.order_index - b.order_index),
       liked_by_me: likedPostIds.has(post.id),
+      bookmarked_by_me: bookmarkedPostIds.has(post.id),
     }));
     return socialFormatsService.hydratePosts(decorated);
   },
@@ -224,6 +254,7 @@ export const feedService = {
       ...(postData as Post),
       media: insertedMedia,
       liked_by_me: false,
+      bookmarked_by_me: false,
     };
   },
 
@@ -263,6 +294,37 @@ export const feedService = {
     });
     assertNoError(insertError, 'Não foi possível curtir a publicação.');
     return { liked: true };
+  },
+
+  async toggleBookmark(postId: string): Promise<{ bookmarked: boolean }> {
+    if (!isSupabaseConfigured) {
+      const post = demoPosts.find((item) => item.id === postId);
+      if (!post) return { bookmarked: false };
+      post.bookmarked_by_me = !post.bookmarked_by_me;
+      return { bookmarked: Boolean(post.bookmarked_by_me) };
+    }
+
+    const user = await requireAuthenticatedUser();
+    const { data: existing, error: selectError } = await supabase
+      .from('post_bookmarks')
+      .select('post_id')
+      .eq('post_id', postId)
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    assertNoError(selectError, 'Não foi possível verificar o item salvo. Aplique a migração 018.');
+
+    if (existing) {
+      const { error: deleteError } = await supabase.from('post_bookmarks')
+        .delete().eq('post_id', postId).eq('user_id', user.id);
+      assertNoError(deleteError, 'Não foi possível remover o item dos salvos.');
+      return { bookmarked: false };
+    }
+
+    const { error: insertError } = await supabase.from('post_bookmarks')
+      .insert({ post_id: postId, user_id: user.id });
+    assertNoError(insertError, 'Não foi possível salvar a publicação.');
+    return { bookmarked: true };
   },
 
   async getComments(postId: string): Promise<Comment[]> {
@@ -358,19 +420,22 @@ export const feedService = {
       detectedMimeType = blob.type || undefined;
     }
 
-    const ext = guessExtension(cleanUri, mediaType, detectedMimeType);
+    const contentType = normalizeUploadContentType(detectedMimeType, cleanUri, mediaType);
+    const ext = guessExtension(cleanUri, mediaType, contentType);
     const safeName = fileName ?? `${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
     const filePath = `${user.id}/${safeName}`;
-    const contentType = detectedMimeType ?? guessContentType(cleanUri, mediaType);
 
-    const { error: uploadError } = await supabase.storage
-      .from(bucket)
-      .upload(filePath, fileBody, {
-        contentType,
-        upsert: bucket !== 'stories-private' && bucket !== 'verification-documents',
-      });
+    const upsert = bucket !== 'stories-private' && bucket !== 'verification-documents';
+    const uploadedResumably = await uploadResumableIfSupported({ blob: fileBody, bucket, filePath, contentType, upsert });
+    if (!uploadedResumably) {
+      const { error: uploadError } = await supabase.storage
+        .from(bucket)
+        .upload(filePath, fileBody, { contentType, upsert });
 
-    assertNoError(uploadError, 'Não foi possível enviar a mídia.');
+      if (uploadError) {
+        throw new Error(uploadErrorMessage(uploadError.message, bucket));
+      }
+    }
 
     if (bucket === 'stories-private' || bucket === 'verification-documents') return filePath;
 

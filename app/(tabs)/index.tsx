@@ -123,6 +123,27 @@ export default function FeedScreen() {
     }
   }, []);
 
+  const handleToggleBookmark = useCallback(async (postId: string) => {
+    const current = posts.find((post) => post.id === postId);
+    if (!current) return;
+    const previous = Boolean(current.bookmarked_by_me);
+    setPosts((items) => items.map((post) => post.id === postId
+      ? { ...post, bookmarked_by_me: !previous }
+      : post));
+    try {
+      const { bookmarked } = await feedService.toggleBookmark(postId);
+      setPosts((items) => items.map((post) => post.id === postId
+        ? { ...post, bookmarked_by_me: bookmarked }
+        : post));
+      setError(null);
+    } catch (err) {
+      setPosts((items) => items.map((post) => post.id === postId
+        ? { ...post, bookmarked_by_me: previous }
+        : post));
+      setError(err instanceof Error ? err.message : 'Não foi possível salvar a publicação.');
+    }
+  }, [posts]);
+
   const handlePostUpdated = useCallback((postId: string, caption: string | null, location: string | null) => {
     setPosts((prev) => prev.map((post) => post.id === postId ? { ...post, caption, location } : post));
   }, []);
@@ -180,11 +201,12 @@ export default function FeedScreen() {
           <FlatList
             data={posts}
             keyExtractor={(item) => item.id}
-            ListHeaderComponent={<StoriesBar />}
+            ListHeaderComponent={<View>{error ? <Text style={styles.inlineError}>{error}</Text> : null}<StoriesBar /></View>}
             renderItem={({ item }) => (
               <PostCard
                 post={item}
                 onToggleLike={handleToggleLike}
+                onToggleBookmark={handleToggleBookmark}
                 onOpenComments={(id) => setCommentsPostId(id)}
                 onPostUpdated={handlePostUpdated}
                 onPostDeleted={handlePostDeleted}
@@ -274,6 +296,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  inlineError: { color: colors.danger, fontSize: typography.fontSize.xs, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, backgroundColor: colors.dangerSoft },
   centerState: {
     flex: 1,
     padding: spacing.xxxl,

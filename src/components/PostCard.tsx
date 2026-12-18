@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import {
   BadgeCheck,
+  Bookmark,
   Heart,
   MapPin,
   MessageCircle,
@@ -34,6 +35,7 @@ import type { Post, PostMedia } from '@/src/types/database';
 interface PostCardProps {
   post: Post;
   onToggleLike: (postId: string) => void;
+  onToggleBookmark: (postId: string) => void;
   onOpenComments: (postId: string) => void;
   onPostUpdated: (postId: string, caption: string | null, location: string | null) => void;
   onPostDeleted: (postId: string) => void;
@@ -113,7 +115,7 @@ function PostVideoItem({
 /**
  * Card de publicação do Feed K: suporta foto única, vídeo e carrossel paginado.
  */
-export function PostCard({ post, onToggleLike, onOpenComments, onPostUpdated, onPostDeleted }: PostCardProps) {
+export function PostCard({ post, onToggleLike, onToggleBookmark, onOpenComments, onPostUpdated, onPostDeleted }: PostCardProps) {
   const { profile: currentProfile } = useAuth();
   const router = useRouter();
   const { width: windowWidth } = useWindowDimensions();
@@ -135,7 +137,7 @@ export function PostCard({ post, onToggleLike, onOpenComments, onPostUpdated, on
   }, [cardEntrance]);
 
   const mediaList = post.media ?? [];
-  const mediaHeight = Math.round(mediaWidth * (windowWidth >= 900 ? 1.02 : 1.27));
+  const mediaHeight = Math.round(mediaWidth * 1.25);
   const author = post.author;
 
   const triggerHeartAnimation = useCallback(() => {
@@ -256,7 +258,9 @@ export function PostCard({ post, onToggleLike, onOpenComments, onPostUpdated, on
             ) : null}
           </View>
         </Pressable>
-
+        {currentProfile?.id === post.user_id ? (
+          <OwnPostActions post={post} onUpdated={onPostUpdated} onDeleted={onPostDeleted} />
+        ) : null}
       </View>
 
       {/* Área de Mídia (Foto, Vídeo ou Carrossel) */}
@@ -364,11 +368,16 @@ export function PostCard({ post, onToggleLike, onOpenComments, onPostUpdated, on
         </View>
 
         {shareFeedback ? <Text style={styles.copiedText}>Copiado!</Text> : null}
+        <Pressable
+          onPress={() => onToggleBookmark(post.id)}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={post.bookmarked_by_me ? 'Remover dos salvos' : 'Salvar publicação'}
+          style={({ pressed }) => [styles.bookmarkButton, pressed && styles.actionPressed]}
+        >
+          <Bookmark size={23} color={post.bookmarked_by_me ? colors.accent : colors.textPrimary} fill={post.bookmarked_by_me ? colors.accent : 'transparent'} strokeWidth={1.8} />
+        </Pressable>
       </View>
-
-      {currentProfile?.id === post.user_id ? (
-        <OwnPostActions post={post} onUpdated={onPostUpdated} onDeleted={onPostDeleted} />
-      ) : null}
 
       {post.social?.thread ? <Text style={styles.threadLabel}>Thread · {post.social.thread.position === 0 ? 'início' : 'parte ' + (post.social.thread.position + 1)}{post.social.thread.total ? ' de ' + post.social.thread.total : ''}</Text> : null}
       {post.social?.citation?.post ? <View style={styles.quoteCard}><Text style={styles.quoteAuthor}>@{post.social.citation.post.author?.username ?? 'usuario'}</Text><Text style={styles.quoteText} numberOfLines={4}>{post.social.citation.post.caption ?? 'Publicação citada'}</Text></View> : null}
@@ -530,6 +539,7 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
     padding: 2,
   },
+  bookmarkButton: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
   actionCount: { color: colors.textPrimary, fontSize: typography.fontSize.sm, fontWeight: typography.fontWeight.semibold },
   actionCountActive: { color: colors.accent },
   actionPressed: {

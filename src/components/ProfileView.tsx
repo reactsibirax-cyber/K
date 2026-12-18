@@ -79,6 +79,13 @@ async function fetchUserPosts(userId: string): Promise<Post[]> {
     ...post,
     media: [...(post.media ?? [])].sort((a, b) => a.order_index - b.order_index),
   }));;
+  const { data: { user } } = await supabase.auth.getUser();
+  if (user && posts.length) {
+    const { data: bookmarks } = await supabase.from('post_bookmarks')
+      .select('post_id').eq('user_id', user.id).in('post_id', posts.map((post) => post.id));
+    const savedIds = new Set((bookmarks ?? []).map((row) => row.post_id as string));
+    posts.forEach((post) => { post.bookmarked_by_me = savedIds.has(post.id); });
+  }
   return socialFormatsService.hydratePosts(posts);
 }
 
@@ -355,6 +362,23 @@ export function ProfileView({ userId, showBackButton = false }: ProfileViewProps
       await feedService.toggleLike(postId);
     } catch {
       // Silencia erro
+    }
+  };
+
+  const handleToggleBookmark = async (postId: string) => {
+    const current = posts.find((post) => post.id === postId) ?? selectedPost;
+    const previous = Boolean(current?.bookmarked_by_me);
+    const next = !previous;
+    setPosts((items) => items.map((post) => post.id === postId ? { ...post, bookmarked_by_me: next } : post));
+    setSelectedPost((post) => post?.id === postId ? { ...post, bookmarked_by_me: next } : post);
+    try {
+      const { bookmarked } = await feedService.toggleBookmark(postId);
+      setPosts((items) => items.map((post) => post.id === postId ? { ...post, bookmarked_by_me: bookmarked } : post));
+      setSelectedPost((post) => post?.id === postId ? { ...post, bookmarked_by_me: bookmarked } : post);
+    } catch (err) {
+      setPosts((items) => items.map((post) => post.id === postId ? { ...post, bookmarked_by_me: previous } : post));
+      setSelectedPost((post) => post?.id === postId ? { ...post, bookmarked_by_me: previous } : post);
+      setActionMessage({ text: err instanceof Error ? err.message : 'Não foi possível salvar esta publicação.', isError: true });
     }
   };
 
@@ -702,6 +726,7 @@ export function ProfileView({ userId, showBackButton = false }: ProfileViewProps
                 <PostCard
                   post={selectedPost}
                   onToggleLike={handleToggleLike}
+                  onToggleBookmark={handleToggleBookmark}
                   onOpenComments={(id) => setCommentsPostId(id)}
                   onPostUpdated={handlePostUpdated}
                   onPostDeleted={handlePostDeleted}
