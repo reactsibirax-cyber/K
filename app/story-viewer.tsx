@@ -1,0 +1,608 @@
+import { Image } from 'expo-image';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { Star, X } from 'lucide-react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Animated,
+  Dimensions,
+  Linking,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { socialService } from '@/src/services/socialService';
+import { colors, radius, spacing, typography } from '@/src/theme/tokens';
+import type { Profile, Story, StoryOverlay } from '@/src/types/database';
+import { formatRelativeTime, getProfileInitials } from '@/src/utils/socialHelpers';
+import { getStoryFilterTint, normalizeSpotifyLink } from '@/src/utils/storyOverlays';
+
+const IMAGE_DURATION_MS = 5500;
+const VIDEO_DURATION_MS = 12000;
+
+interface UserStoryGroup {
+  userId: string;
+  author?: Profile;
+  stories: Story[];
+}
+
+function StoryVideoPlayer({
+  uri,
+  isPaused,
+}: {
+  uri: string;
+  isPaused: boolean;
+}) {
+  const player = useVideoPlayer(uri, (instance) => {
+    instance.loop = false;
+    instance.play();
+  });
+
+  useEffect(() => {
+    if (isPaused) {
+      player.pause();
+    } else {
+      player.play();
+    }
+  }, [isPaused, player]);
+
+  return (
+    <VideoView
+      player={player}
+      style={StyleSheet.absoluteFill}
+      contentFit="cover"
+      nativeControls={false}
+    />
+  );
+}
+
+export default function StoryViewerScreen() {
+  const router = useRouter();
+  const { userId } = useLocalSearchParams<{ userId?: string }>();
+
+  const [groups, setGroups] = useState<UserStoryGroup[]>([]);
+  const [groupIndex, setGroupIndex] = useState(0);
+  const [storyIndex, setStoryIndex] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [isPaused, setIsPaused] = useState(false);
+
+  const progressAnim = useRef(new Animated.Value(0)).current;
+  const progressValueRef = useRef(0);
+  const viewedInSessionRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const listenerId = progressAnim.addListener(({ value }) => {
+      progressValueRef.current = value;
+    });
+    return () => {
+      progressAnim.removeListener(listenerId);
+    };
+  }, [progressAnim]);
+
+  useEffect(() => {
+    let active = true;
+
+    async function load() {
+      try {
+        const allStories = await socialService.getStories();
+        if (!active) return;
+
+        const map = new Map<string, UserStoryGroup>();
+        for (const story of allStories) {
+          const existing = map.get(story.user_id);
+          if (existing) {
+            existing.stories.push(story);
+          } else {
+            map.set(story.user_id, {
+              userId: story.user_id,
+              author: story.author,
+              stories: [story],
+            });
+          }
+        }
+
+        // Ordena stories de cada usuário do mais antigo para o mais recente
+        const grouped = Array.from(map.values()).map((g) => ({
+          ...g,
+          stories: [...g.stories].sort(
+            (a, b) =>
+              new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
+          ),
+        }));
+
+        setGroups(grouped);
+
+        if (userId) {
+          const targetIdx = grouped.findIndex((g) => g.userId === userId);
+          if (targetIdx >= 0) {
+            setGroupIndex(targetIdx);
+            const firstUnviewed = grouped[targetIdx].stories.findIndex(
+              (s) => !s.viewed_by_me,
+            );
+            setStoryIndex(firstUnviewed >= 0 ? firstUnviewed : 0);
+          }
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
+  const currentGroup = groups[groupIndex];
+  const currentStory = currentGroup?.stories[storyIndex];
+  const currentMedia = currentStory?.media?.[0];
+  const currentMediaUrl = currentMedia?.media_url ?? currentStory?.media_url ?? null;
+  const currentMediaType = currentMedia?.media_type ?? currentStory?.media_type ?? null;
+
+  const handleClose = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(tabs)');
+    }
+  }, [router]);
+
+  const goNext = useCallback(() => {
+    if (!currentGroup) {
+      handleClose();
+      return;
+    }
+    if (storyIndex < currentGroup.stories.length - 1) {
+      setStoryIndex((prev) => prev + 1);
+      return;
+    }
+    if (groupIndex < groups.length - 1) {
+      setGroupIndex((prev) => prev + 1);
+      setStoryIndex(0);
+      return;
+    }
+    handleClose();
+  }, [currentGroup, groupIndex, groups.length, handleClose, storyIndex]);
+
+  const goPrev = useCallback(() => {
+    if (storyIndex > 0) {
+      setStoryIndex((prev) => prev - 1);
+      return;
+    }
+    if (groupIndex > 0) {
+      const prevGroup = groups[groupIndex - 1];
+      setGroupIndex((prev) => prev - 1);
+      setStoryIndex(Math.max(0, prevGroup.stories.length - 1));
+      return;
+    }
+    progressAnim.setValue(0);
+  }, [groupIndex, groups, progressAnim, storyIndex]);
+
+  // Marca story como visualizado
+  useEffect(() => {
+    if (!currentStory) return;
+    if (viewedInSessionRef.current.has(currentStory.id)) return;
+    viewedInSessionRef.current.add(currentStory.id);
+    void socialService.markStoryViewed(currentStory.id).catch(() => {
+      // Ignora falha silenciosa de telemetria
+    });
+  }, [currentStory]);
+
+  // Reseta progresso ao trocar de story
+  useEffect(() => {
+    progressAnim.setValue(0);
+    progressValueRef.current = 0;
+  }, [currentStory?.id, progressAnim]);
+
+  // Anima barra de progresso do story atual
+  useEffect(() => {
+    if (!currentStory || isPaused) return;
+
+    const totalDuration =
+      currentMediaType === 'video'
+        ? VIDEO_DURATION_MS
+        : IMAGE_DURATION_MS;
+    const remainingRatio = Math.max(0, 1 - progressValueRef.current);
+    const remainingMs = Math.max(200, Math.round(totalDuration * remainingRatio));
+
+    const animation = Animated.timing(progressAnim, {
+      toValue: 1,
+      duration: remainingMs,
+      useNativeDriver: false,
+    });
+
+    animation.start(({ finished }) => {
+      if (finished) {
+        goNext();
+      }
+    });
+
+    return () => {
+      animation.stop();
+    };
+  }, [currentStory, currentMediaType, goNext, isPaused, progressAnim]);
+
+  const screenWidth = useMemo(() => Dimensions.get('window').width, []);
+
+  const handleTap = useCallback(
+    (locationX: number) => {
+      if (locationX < screenWidth * 0.35) {
+        goPrev();
+      } else {
+        goNext();
+      }
+    },
+    [goNext, goPrev, screenWidth],
+  );
+
+  const handleOverlayPress = useCallback((overlay: StoryOverlay) => {
+    if (overlay.kind === 'mention' && overlay.target_user_id) {
+      router.push({ pathname: '/user/[id]', params: { id: overlay.target_user_id } });
+    } else if (overlay.kind === 'spotify_link' && overlay.href) {
+      const safeLink = normalizeSpotifyLink(overlay.href);
+      if (safeLink) void Linking.openURL(safeLink).catch(() => undefined);
+    }
+  }, [router]);
+
+  if (loading) {
+    return (
+      <View style={styles.centerContainer}>
+        <ActivityIndicator size="large" color={colors.accent} />
+      </View>
+    );
+  }
+
+  if (!currentGroup || !currentStory) {
+    return (
+      <SafeAreaView style={styles.centerContainer}>
+        <Text style={styles.emptyTitle}>Nenhum story ativo</Text>
+        <Text style={styles.emptySubtitle}>
+          Os stories expiram após 24 horas.
+        </Text>
+        <Pressable onPress={handleClose} style={styles.emptyButton}>
+          <Text style={styles.emptyButtonText}>Voltar</Text>
+        </Pressable>
+      </SafeAreaView>
+    );
+  }
+
+  const isCloseFriends = currentStory.audience === 'close_friends';
+
+  return (
+    <View style={styles.root}>
+      {/* Mídia em tela cheia */}
+      <View style={styles.mediaLayer}>
+        {currentMediaUrl ? currentMediaType === 'video' ? (
+          <StoryVideoPlayer
+            key={`${currentStory.id}:${currentMediaUrl}`}
+            uri={currentMediaUrl}
+            isPaused={isPaused}
+          />
+        ) : (
+          <Image
+            source={{ uri: currentMediaUrl }}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            transition={150}
+          />
+        ) : (
+          <View style={styles.emptyMedia}>
+            <Text style={styles.emptyMediaText}>Esta mídia do story não está disponível.</Text>
+          </View>
+        )}
+        {getStoryFilterTint(currentStory.visual_filter) ? (
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: getStoryFilterTint(currentStory.visual_filter) ?? 'transparent' }]} />
+        ) : null}
+      </View>
+
+      {/* Camada de toque esquerda/direita e pausa */}
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        onPress={(e) => handleTap(e.nativeEvent.locationX)}
+        onLongPress={() => setIsPaused(true)}
+        onPressOut={() => setIsPaused(false)}
+        delayLongPress={180}
+      />
+
+      <View pointerEvents="box-none" style={styles.storyOverlayLayer}>
+        {currentStory.overlays?.map((overlay) => {
+          const overlayPosition = [
+            styles.storyOverlay,
+            { left: `${Math.min(1, Math.max(0, overlay.x)) * 100}%`, top: `${Math.min(1, Math.max(0, overlay.y)) * 100}%` },
+          ];
+          const label = overlay.kind === 'spotify_link' ? '♫  Spotify' : overlay.text;
+          if (overlay.kind === 'sticker') {
+            return <View key={overlay.id} pointerEvents="none" style={overlayPosition}><Text style={styles.storyOverlayText}>{overlay.text}</Text></View>;
+          }
+          return (
+            <Pressable key={overlay.id} style={overlayPosition} onPress={() => handleOverlayPress(overlay)} accessibilityRole="link" accessibilityLabel={label}>
+              <Text style={styles.storyOverlayText}>{label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {/* Topo: Barras de progresso + Cabeçalho */}
+      <SafeAreaView edges={['top']} style={styles.topOverlay} pointerEvents="box-none">
+        {/* Barras de progresso */}
+        <View style={styles.progressRow}>
+          {currentGroup.stories.map((story, idx) => {
+            const fillWidth =
+              idx < storyIndex
+                ? '100%'
+                : idx > storyIndex
+                  ? '0%'
+                  : progressAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: ['0%', '100%'],
+                    });
+
+            return (
+              <View key={story.id} style={styles.progressTrack}>
+                <Animated.View
+                  style={[
+                    styles.progressFill,
+                    {
+                      width: fillWidth,
+                      backgroundColor:
+                        story.audience === 'close_friends'
+                          ? colors.closeFriends
+                          : colors.white,
+                    },
+                  ]}
+                />
+              </View>
+            );
+          })}
+        </View>
+
+        {/* Cabeçalho do autor */}
+        <View style={styles.headerRow}>
+          <View style={styles.authorInfo}>
+            <View style={styles.authorAvatarWrapper}>
+              {currentGroup.author?.avatar_url ? (
+                <Image
+                  source={{ uri: currentGroup.author.avatar_url }}
+                  style={styles.authorAvatar}
+                  contentFit="cover"
+                />
+              ) : (
+                <View style={styles.authorAvatarFallback}>
+                  <Text style={styles.authorInitials}>
+                    {getProfileInitials(currentGroup.author)}
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            <View style={styles.authorTextBlock}>
+              <View style={styles.authorNameRow}>
+                <Text style={styles.authorUsername} numberOfLines={1}>
+                  {currentGroup.author?.username ?? 'usuário'}
+                </Text>
+                <Text style={styles.timestamp}>
+                  {formatRelativeTime(currentStory.created_at)}
+                </Text>
+              </View>
+
+              {isCloseFriends && (
+                <View style={styles.closeFriendsPill}>
+                  <Star size={11} color={colors.white} fill={colors.white} />
+                  <Text style={styles.closeFriendsText}>Close Friends</Text>
+                </View>
+              )}
+            </View>
+          </View>
+
+          <Pressable
+            onPress={handleClose}
+            style={styles.closeButton}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Fechar visualizador de story"
+          >
+            <X size={24} color={colors.white} />
+          </Pressable>
+        </View>
+      </SafeAreaView>
+
+      {/* Rodapé: Legenda */}
+      {Boolean(currentStory.caption) && (
+        <SafeAreaView
+          edges={['bottom']}
+          style={styles.bottomOverlay}
+          pointerEvents="none"
+        >
+          <View style={styles.captionBox}>
+            <Text style={styles.captionText}>{currentStory.caption}</Text>
+          </View>
+        </SafeAreaView>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: colors.black,
+  },
+  centerContainer: {
+    flex: 1,
+    backgroundColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.xl,
+  },
+  emptyTitle: {
+    color: colors.textPrimary,
+    fontSize: typography.fontSize.lg,
+    fontWeight: typography.fontWeight.bold,
+    marginBottom: spacing.xs,
+  },
+  emptySubtitle: {
+    color: colors.textSecondary,
+    fontSize: typography.fontSize.sm,
+    marginBottom: spacing.lg,
+  },
+  emptyButton: {
+    backgroundColor: colors.accent,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    borderRadius: radius.full,
+  },
+  emptyButtonText: {
+    color: colors.white,
+    fontSize: typography.fontSize.md,
+    fontWeight: typography.fontWeight.semibold,
+  },
+  mediaLayer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: colors.black,
+  },
+  storyOverlayLayer: StyleSheet.absoluteFill,
+  storyOverlay: { position: 'absolute', alignItems: 'center' },
+  storyOverlayText: { color: colors.white, backgroundColor: 'rgba(9, 9, 11, 0.72)', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.md, fontSize: typography.fontSize.md, fontWeight: typography.fontWeight.bold },
+  emptyMedia: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.xl,
+  },
+  emptyMediaText: {
+    color: colors.textSecondary,
+    fontSize: typography.fontSize.md,
+    textAlign: 'center',
+  },
+  topOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
+    backgroundColor: 'rgba(9, 9, 11, 0.35)',
+  },
+  progressRow: {
+    flexDirection: 'row',
+    gap: spacing.xs,
+    marginBottom: spacing.md,
+  },
+  progressTrack: {
+    flex: 1,
+    height: 3,
+    borderRadius: radius.full,
+    backgroundColor: 'rgba(255, 255, 255, 0.28)',
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: radius.full,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: spacing.sm,
+  },
+  authorInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    gap: spacing.sm,
+  },
+  authorAvatarWrapper: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.full,
+    overflow: 'hidden',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.45)',
+    backgroundColor: colors.surfaceElevated,
+  },
+  authorAvatar: {
+    width: '100%',
+    height: '100%',
+  },
+  authorAvatarFallback: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  authorInitials: {
+    color: colors.white,
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.bold,
+  },
+  authorTextBlock: {
+    flex: 1,
+    gap: 2,
+  },
+  authorNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  authorUsername: {
+    color: colors.white,
+    fontSize: typography.fontSize.md,
+    fontWeight: typography.fontWeight.semibold,
+  },
+  timestamp: {
+    color: 'rgba(255, 255, 255, 0.72)',
+    fontSize: typography.fontSize.xs,
+  },
+  closeFriendsPill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.closeFriends,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: radius.full,
+  },
+  closeFriendsText: {
+    color: colors.white,
+    fontSize: typography.fontSize.xs,
+    fontWeight: typography.fontWeight.bold,
+  },
+  closeButton: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.full,
+    backgroundColor: 'rgba(9, 9, 11, 0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bottomOverlay: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.xl,
+  },
+  captionBox: {
+    backgroundColor: colors.surfaceOverlay,
+    borderRadius: radius.lg,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  captionText: {
+    color: colors.white,
+    fontSize: typography.fontSize.md,
+    lineHeight: typography.lineHeight.md,
+    textAlign: 'center',
+  },
+});

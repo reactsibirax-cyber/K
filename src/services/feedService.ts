@@ -1,0 +1,377 @@
+import { Platform } from 'react-native';
+import { isSupabaseConfigured, supabase } from '@/src/lib/supabase';
+import {
+  DEMO_CURRENT_USER_ID,
+  demoComments,
+  demoPosts,
+  demoProfiles,
+} from '@/src/services/demoData';
+import {
+  assertNoError,
+  getOptionalUser,
+  requireAuthenticatedUser,
+} from '@/src/services/serviceHelpers';
+import type { Comment, MediaType, Post, PostMedia } from '@/src/types/database';
+import { socialFormatsService } from '@/src/services/socialFormatsService';
+
+export interface GetFeedPostsParams {
+  page?: number;
+  limit?: number;
+}
+
+export interface CreatePostMediaInput {
+  media_url: string;
+  media_type: MediaType;
+  thumbnail_url?: string | null;
+  width?: number | null;
+  height?: number | null;
+  duration_seconds?: number | null;
+  order_index?: number;
+}
+
+export interface CreatePostParams {
+  caption?: string | null;
+  location?: string | null;
+  
+  media: CreatePostMediaInput[];
+}
+
+export interface AddCommentParams {
+  postId: string;
+  content: string;
+  parentId?: string | null;
+}
+
+export interface UploadMediaParams {
+  uri: string;
+  bucket?: 'avatars' | 'media' | 'stories' | 'stories-private';
+  mediaType?: MediaType;
+  fileName?: string;
+}
+
+function guessContentType(uri: string, mediaType: MediaType): string {
+  const lower = uri.toLowerCase();
+  if (mediaType === 'video' || lower.endsWith('.mp4') || lower.endsWith('.mov')) {
+    return lower.endsWith('.mov') ? 'video/quicktime' : 'video/mp4';
+  }
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  return 'image/jpeg';
+}
+
+function extensionFromMimeType(mimeType: string, mediaType: MediaType): string {
+  const normalized = mimeType.toLowerCase();
+  if (normalized === 'image/png') return 'png';
+  if (normalized === 'image/webp') return 'webp';
+  if (normalized === 'video/quicktime') return 'mov';
+  if (normalized.startsWith('video/')) return 'mp4';
+  if (normalized.startsWith('image/')) return 'jpg';
+  return mediaType === 'video' ? 'mp4' : 'jpg';
+}
+
+function guessExtension(uri: string, mediaType: MediaType, mimeType?: string): string {
+  const cleanUri = uri.split('?')[0].split('#')[0];
+  if (!cleanUri.startsWith('blob:') && !cleanUri.startsWith('data:')) {
+    const match = cleanUri.match(/\.([a-zA-Z0-9]+)$/);
+    if (match?.[1]) return match[1].toLowerCase();
+  }
+  if (mimeType) {
+    return extensionFromMimeType(mimeType, mediaType);
+  }
+  return mediaType === 'video' ? 'mp4' : 'jpg';
+}
+
+export const feedService = {
+  async getFeedPosts({ page = 0, limit = 10 }: GetFeedPostsParams = {}): Promise<Post[]> {
+    const safePage = Math.max(0, page);
+    const safeLimit = Math.max(1, limit);
+
+    if (!isSupabaseConfigured) {
+      const start = safePage * safeLimit;
+      return demoPosts.slice(start, start + safeLimit);
+    }
+
+    const user = await getOptionalUser();
+
+    const from = safePage * safeLimit;
+    const to = from + safeLimit - 1;
+
+    const { data, error } = await supabase
+      .from('posts')
+      .select(
+        `
+        *,
+        author:profiles!posts_user_id_fkey(*),
+        media:post_media(*)
+      `,
+      )
+      .eq('is_archived', false)
+      .order('created_at', { ascending: false })
+      .range(from, to);
+
+    assertNoError(error, 'Não foi possível carregar o feed.');
+
+    const posts = (data ?? []) as Post[];
+    if (posts.length === 0) return [];
+
+    let likedPostIds = new Set<string>();
+    if (user) {
+      const postIds = posts.map((p) => p.id);
+      const { data: likesData } = await supabase
+        .from('likes')
+        .select('post_id')
+        .eq('user_id', user.id)
+        .in('post_id', postIds);
+
+      likedPostIds = new Set((likesData ?? []).map((row) => row.post_id as string));
+    }
+
+    const decorated = posts.map((post) => ({
+      ...post,
+      media: [...(post.media ?? [])].sort((a, b) => a.order_index - b.order_index),
+      liked_by_me: likedPostIds.has(post.id),
+    }));
+    return socialFormatsService.hydratePosts(decorated);
+  },
+
+  async createPost({
+    caption = null,
+    location = null,
+    
+    media,
+  }: CreatePostParams): Promise<Post> {
+    if (!isSupabaseConfigured) {
+      const nowIso = new Date().toISOString();
+      const postId = `demo-post-${Date.now()}`;
+      const newMedia: PostMedia[] = media.map((item, idx) => ({
+        id: `demo-media-${Date.now()}-${idx}`,
+        post_id: postId,
+        media_url: item.media_url,
+        media_type: item.media_type,
+        thumbnail_url: item.thumbnail_url ?? null,
+        width: item.width ?? null,
+        height: item.height ?? null,
+        duration_seconds: item.duration_seconds ?? null,
+        order_index: item.order_index ?? idx,
+        created_at: nowIso,
+      }));
+      const newPost: Post = {
+        id: postId,
+        user_id: DEMO_CURRENT_USER_ID,
+        caption,
+        location,
+        likes_count: 0,
+        comments_count: 0,
+        is_archived: false,
+        is_close_friends: false,
+        created_at: nowIso,
+        updated_at: nowIso,
+        author: demoProfiles[DEMO_CURRENT_USER_ID],
+        media: newMedia,
+        liked_by_me: false,
+      };
+      demoPosts.unshift(newPost);
+      return newPost;
+    }
+
+    const user = await requireAuthenticatedUser();
+
+    const { data: postData, error: postError } = await supabase
+      .from('posts')
+      .insert({
+        user_id: user.id,
+        caption,
+        location,
+        is_close_friends: false,
+      })
+      .select('*, author:profiles!posts_user_id_fkey(*)')
+      .single();
+
+    assertNoError(postError, 'Não foi possível criar a publicação.');
+
+    let insertedMedia: PostMedia[] = [];
+    if (media.length > 0) {
+      const mediaRows = media.map((item, idx) => ({
+        post_id: postData.id as string,
+        media_url: item.media_url,
+        media_type: item.media_type,
+        thumbnail_url: item.thumbnail_url ?? null,
+        width: item.width ?? null,
+        height: item.height ?? null,
+        duration_seconds: item.duration_seconds ?? null,
+        order_index: item.order_index ?? idx,
+      }));
+
+      const { data: mediaData, error: mediaError } = await supabase
+        .from('post_media')
+        .insert(mediaRows)
+        .select('*');
+
+      assertNoError(mediaError, 'Não foi possível salvar as mídias da publicação.');
+      insertedMedia = ((mediaData ?? []) as PostMedia[]).sort(
+        (a, b) => a.order_index - b.order_index,
+      );
+    }
+
+    return {
+      ...(postData as Post),
+      media: insertedMedia,
+      liked_by_me: false,
+    };
+  },
+
+  async toggleLike(postId: string): Promise<{ liked: boolean }> {
+    if (!isSupabaseConfigured) {
+      const post = demoPosts.find((p) => p.id === postId);
+      if (!post) return { liked: false };
+      const nextLiked = !post.liked_by_me;
+      post.liked_by_me = nextLiked;
+      post.likes_count = Math.max(0, post.likes_count + (nextLiked ? 1 : -1));
+      return { liked: nextLiked };
+    }
+
+    const user = await requireAuthenticatedUser();
+
+    const { data: existing, error: selectError } = await supabase
+      .from('likes')
+      .select('id')
+      .eq('post_id', postId)
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    assertNoError(selectError, 'Não foi possível verificar curtida.');
+
+    if (existing) {
+      const { error: deleteError } = await supabase
+        .from('likes')
+        .delete()
+        .eq('id', existing.id);
+      assertNoError(deleteError, 'Não foi possível remover a curtida.');
+      return { liked: false };
+    }
+
+    const { error: insertError } = await supabase.from('likes').insert({
+      post_id: postId,
+      user_id: user.id,
+    });
+    assertNoError(insertError, 'Não foi possível curtir a publicação.');
+    return { liked: true };
+  },
+
+  async getComments(postId: string): Promise<Comment[]> {
+    if (!isSupabaseConfigured) {
+      return demoComments.filter((c) => c.post_id === postId);
+    }
+
+    const { data, error } = await supabase
+      .from('comments')
+      .select('*, author:profiles!comments_user_id_fkey(*)')
+      .eq('post_id', postId)
+      .order('created_at', { ascending: true });
+
+    assertNoError(error, 'Não foi possível carregar os comentários.');
+    return (data ?? []) as Comment[];
+  },
+
+  async addComment({ postId, content, parentId = null }: AddCommentParams): Promise<Comment> {
+    const trimmed = content.trim();
+    if (!trimmed) {
+      throw new Error('O comentário não pode estar vazio.');
+    }
+
+    if (!isSupabaseConfigured) {
+      const nowIso = new Date().toISOString();
+      const comment: Comment = {
+        id: `demo-comment-${Date.now()}`,
+        post_id: postId,
+        user_id: DEMO_CURRENT_USER_ID,
+        parent_id: parentId,
+        content: trimmed,
+        created_at: nowIso,
+        updated_at: nowIso,
+        author: demoProfiles[DEMO_CURRENT_USER_ID],
+      };
+      demoComments.push(comment);
+      const post = demoPosts.find((p) => p.id === postId);
+      if (post) post.comments_count += 1;
+      return comment;
+    }
+
+    const user = await requireAuthenticatedUser();
+
+    const { data, error } = await supabase
+      .from('comments')
+      .insert({
+        post_id: postId,
+        user_id: user.id,
+        parent_id: parentId,
+        content: trimmed,
+      })
+      .select('*, author:profiles!comments_user_id_fkey(*)')
+      .single();
+
+    assertNoError(error, 'Não foi possível enviar o comentário.');
+    return data as Comment;
+  },
+
+  async uploadMedia({
+    uri,
+    bucket = 'media',
+    mediaType = 'image',
+    fileName,
+  }: UploadMediaParams): Promise<string> {
+    const cleanUri = uri.trim();
+    if (!cleanUri) {
+      throw new Error('URI de mídia inválida.');
+    }
+
+    if (!isSupabaseConfigured) {
+      return cleanUri;
+    }
+
+    const user = await requireAuthenticatedUser();
+
+    const response = await fetch(cleanUri);
+    if (!response.ok) {
+      throw new Error(`Falha ao ler o arquivo de mídia (status ${response.status}).`);
+    }
+
+    let fileBody: Blob | ArrayBuffer;
+    let detectedMimeType: string | undefined;
+
+    if (Platform.OS === 'web') {
+      const blob = await response.blob();
+      fileBody = blob;
+      detectedMimeType = blob.type || undefined;
+    } else if (typeof response.arrayBuffer === 'function') {
+      fileBody = await response.arrayBuffer();
+    } else {
+      const blob = await response.blob();
+      fileBody = blob;
+      detectedMimeType = blob.type || undefined;
+    }
+
+    const ext = guessExtension(cleanUri, mediaType, detectedMimeType);
+    const safeName = fileName ?? `${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const filePath = `${user.id}/${safeName}`;
+    const contentType = detectedMimeType ?? guessContentType(cleanUri, mediaType);
+
+    const { error: uploadError } = await supabase.storage
+      .from(bucket)
+      .upload(filePath, fileBody, {
+        contentType,
+        upsert: bucket !== 'stories-private',
+      });
+
+    assertNoError(uploadError, 'Não foi possível enviar a mídia.');
+
+    if (bucket === 'stories-private') return filePath;
+
+    const {
+      data: { publicUrl },
+    } = supabase.storage.from(bucket).getPublicUrl(filePath);
+
+    return publicUrl;
+  },
+};
+
