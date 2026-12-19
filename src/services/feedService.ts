@@ -145,6 +145,8 @@ export const feedService = {
       `,
       )
       .eq('is_archived', false)
+      // Vídeos curtos vivem no K Clips, não no feed.
+      .or('post_type.is.null,post_type.neq.short_video')
       .order('created_at', { ascending: false })
       .range(from, to);
 

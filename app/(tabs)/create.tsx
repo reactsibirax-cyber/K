@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { feedService, type CreatePostMediaInput } from '@/src/services/feedService';
+import { shortsService } from '@/src/services/shortsService';
 import { socialFormatsService, type SocialFormat } from '@/src/services/socialFormatsService';
 import { colors, layout, radius, spacing, typography } from '@/src/theme/tokens';
 import type { MediaType } from '@/src/types/database';
@@ -50,6 +51,7 @@ export default function CreatePostScreen() {
   const [location, setLocation] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const handlePickMedia = async () => {
@@ -134,7 +136,18 @@ export default function CreatePostScreen() {
 
     setSubmitting(true);
     setError(null);
+    setUploadProgress(0);
     try {
+      // Um vídeo sozinho vira K Clips: vai para a aba de vídeos, em loop, como um Reels.
+      if (selectedMedia.length === 1 && selectedMedia[0].mediaType === 'video') {
+        await shortsService.createVideo(selectedMedia[0].uri, caption, setUploadProgress);
+        setSelectedMedia([]);
+        setCaption('');
+        setLocation('');
+        router.replace('/(tabs)/clips');
+        return;
+      }
+
       const uploadedMedia: CreatePostMediaInput[] = [];
 
       for (let i = 0; i < selectedMedia.length; i += 1) {
@@ -336,7 +349,7 @@ export default function CreatePostScreen() {
                 {format === 'thread' && threadParts.length<10 ? <Pressable onPress={() => setThreadParts((prev)=>[...prev,''])}><Text style={styles.addMoreText}>+ Adicionar parte</Text></Pressable> : null}
                 {format === 'poll' ? pollOptions.map((option,index)=><TextInput key={'option-'+index} value={option} onChangeText={(text)=>setPollOptions((prev)=>prev.map((item,i)=>i===index?text:item))} placeholder={'Opção '+(index+1)} placeholderTextColor={colors.textMuted} maxLength={80} style={styles.locationInput}/>) : null}
                 {format === 'poll' && pollOptions.length<4 ? <Pressable onPress={()=>setPollOptions((prev)=>[...prev,''])}><Text style={styles.addMoreText}>+ Adicionar opção</Text></Pressable> : null}
-                <Pressable onPress={handlePublish} disabled={submitting || !canPublish} style={[styles.bigPublishBtn,(submitting || !canPublish)&&styles.publishBtnDisabled]}><Text style={styles.bigPublishText}>{submitting?'Publicando…':'Publicar no K'}</Text></Pressable>
+                <Pressable onPress={handlePublish} disabled={submitting || !canPublish} style={[styles.bigPublishBtn,(submitting || !canPublish)&&styles.publishBtnDisabled]}><Text style={styles.bigPublishText}>{submitting?(uploadProgress>0&&uploadProgress<100?`Enviando ${uploadProgress}%`:'Publicando…'):'Publicar no K'}</Text></Pressable>
               </View>}
           </ScrollView>
         </View>

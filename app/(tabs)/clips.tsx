@@ -7,6 +7,7 @@ import {
   Clapperboard,
   Heart,
   MessageCircle,
+  Play,
   Search,
   Send,
   Volume2,
@@ -47,14 +48,28 @@ function ClipPlayer({ uri, active, muted }: { uri: string; active: boolean; mute
     instance.loop = true;
     instance.muted = true;
   });
+  // Pausa feita pela pessoa; vale só para o vídeo que está na tela.
+  const [userPaused, setUserPaused] = useState(false);
+  useEffect(() => { if (!active) setUserPaused(false); }, [active]);
   useEffect(() => {
     // expo-video exposes `muted` as an imperative player property.
     // eslint-disable-next-line react-hooks/immutability
     player.muted = muted;
-    if (active) player.play();
+    if (active && !userPaused) player.play();
     else player.pause();
-  }, [active, muted, player]);
-  return <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />;
+  }, [active, muted, player, userPaused]);
+  return (
+    <Pressable style={StyleSheet.absoluteFill} onPress={() => setUserPaused((value) => !value)} accessibilityRole="button" accessibilityLabel={userPaused ? 'Continuar vídeo' : 'Pausar vídeo'}>
+      <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />
+      {userPaused && active ? (
+        <View pointerEvents="none" style={{ ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' }}>
+            <Play size={32} color={colors.white} fill={colors.white} />
+          </View>
+        </View>
+      ) : null}
+    </Pressable>
+  );
 }
 
 export default function ClipsScreen() {
@@ -67,6 +82,10 @@ export default function ClipsScreen() {
   const [trending, setTrending] = useState<TrendingHashtag[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [activeTag, setActiveTag] = useState('');
+  const [feedMode, setFeedMode] = useState<'for_you' | 'following'>('for_you');
+  const seedRef = useRef(Math.floor(Math.random() * 100000));
+  const loadingMoreRef = useRef(false);
+  const reachedEndRef = useRef(false);
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -79,10 +98,16 @@ export default function ClipsScreen() {
     ? 'Seu vídeo foi publicado. A indexação das hashtags não terminou; não envie o mesmo vídeo novamente.'
     : '';
 
-  const load = useCallback(async (tag: string) => {
+  const load = useCallback(async (tag: string, mode: 'for_you' | 'following') => {
     setLoading(true);
+    reachedEndRef.current = false;
     try {
-      setVideos(await shortsService.getVideos(tag));
+      if (tag) setVideos(await shortsService.getVideos(tag));
+      else if (mode === 'following') setVideos(await shortsService.getFollowing());
+      else {
+        seedRef.current = Math.floor(Math.random() * 100000);
+        setVideos(await shortsService.getForYou({ offset: 0, seed: seedRef.current }));
+      }
       setActiveIndex(0);
       listRef.current?.scrollToOffset({ offset: 0, animated: false });
     } catch {
@@ -92,10 +117,28 @@ export default function ClipsScreen() {
     }
   }, []);
 
+  // Rolando para o fim do "Para você", busca mais vídeos pelo algoritmo.
+  const loadMore = useCallback(async () => {
+    if (activeTag || feedMode !== 'for_you' || loadingMoreRef.current || reachedEndRef.current || videos.length === 0) return;
+    loadingMoreRef.current = true;
+    try {
+      const more = await shortsService.getForYou({ offset: videos.length, seed: seedRef.current });
+      if (more.length === 0) reachedEndRef.current = true;
+      else setVideos((current) => {
+        const known = new Set(current.map((post) => post.id));
+        return [...current, ...more.filter((post) => !known.has(post.id))];
+      });
+    } catch {
+      // A lista atual continua disponível.
+    } finally {
+      loadingMoreRef.current = false;
+    }
+  }, [activeTag, feedMode, videos.length]);
+
   useEffect(() => {
-    void Promise.resolve().then(() => load(activeTag));
+    void Promise.resolve().then(() => load(activeTag, feedMode));
     shortsService.getTrendingHashtags().then(setTrending).catch(() => setTrending([]));
-  }, [activeTag, load]);
+  }, [activeTag, feedMode, load]);
 
   const selectTag = (tag: string) => {
     const cleanTag = tag.trim().replace(/^#/, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -123,7 +166,7 @@ export default function ClipsScreen() {
         return { ...post, liked_by_me: result.liked, likes_count: Math.max(0, post.likes_count + (result.liked ? 1 : -1)) };
       }));
     } catch {
-      void load(activeTag);
+      void load(activeTag, feedMode);
     }
   };
 
@@ -150,6 +193,21 @@ export default function ClipsScreen() {
   };
 
   const activePost = videos[activeIndex];
+
+  // Avisa o algoritmo quanto tempo cada vídeo ficou na tela.
+  useEffect(() => {
+    if (!activePost) return;
+    const postId = activePost.id;
+    const duration = activePost.media?.[0]?.duration_seconds ? Number(activePost.media[0].duration_seconds) : 0;
+    const startedAt = Date.now();
+    return () => {
+      const seconds = (Date.now() - startedAt) / 1000;
+      if (seconds < 2) return;
+      const completed = duration > 0 ? seconds >= duration * 0.8 : seconds >= 15;
+      void shortsService.recordView(postId, Math.round(seconds), completed).catch(() => undefined);
+    };
+  }, [activePost?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     let alive = true;
     async function checkFollow() {
@@ -276,14 +334,16 @@ export default function ClipsScreen() {
           initialNumToRender={2}
           maxToRenderPerBatch={2}
           windowSize={3}
+          onEndReachedThreshold={1.5}
+          onEndReached={() => void loadMore()}
         />
       ) : (
-        <View style={styles.center}><Clapperboard size={36} color={colors.accent} /><Text style={styles.emptyTitle}>{activeTag ? `Ainda não há vídeos com #${activeTag}` : 'Seu próximo vídeo pode aparecer aqui'}</Text><Text style={styles.emptyCopy}>Publique um vídeo curto e use hashtags para ajudar outras pessoas a encontrar você.</Text><Pressable onPress={() => router.push('/(tabs)/clips-create' as never)} style={styles.emptyButton}><Text style={styles.emptyButtonText}>Criar vídeo no K</Text></Pressable></View>
+        <View style={styles.center}><Clapperboard size={36} color={colors.accent} /><Text style={styles.emptyTitle}>{activeTag ? `Ainda não há vídeos com #${activeTag}` : feedMode === 'following' ? 'Quem você segue ainda não postou vídeos' : 'Seu próximo vídeo pode aparecer aqui'}</Text><Text style={styles.emptyCopy}>Publique um vídeo curto e use hashtags para ajudar outras pessoas a encontrar você.</Text><Pressable onPress={() => router.push('/(tabs)/clips-create' as never)} style={styles.emptyButton}><Text style={styles.emptyButtonText}>Criar vídeo no K</Text></Pressable></View>
       )}
 
       <View pointerEvents="box-none" style={styles.chrome}>
         <View style={styles.header}>
-          <View style={styles.titleLine}><Image source={require('../../assets/images/favicon-k.png')} style={styles.brandIcon} contentFit="contain" accessibilityLabel="K" /><Text style={styles.title}>Clips</Text></View>
+          <View style={styles.titleLine}><Image source={require('../../assets/images/favicon-k.png')} style={styles.brandIcon} contentFit="contain" accessibilityLabel="K" /><Pressable onPress={() => { setActiveTag(''); setQuery(''); setFeedMode('for_you'); }} accessibilityRole="button"><Text style={[styles.tabText, feedMode === 'for_you' && !activeTag && styles.tabTextActive]}>Para você</Text></Pressable><Pressable onPress={() => { setActiveTag(''); setQuery(''); setFeedMode('following'); }} accessibilityRole="button"><Text style={[styles.tabText, feedMode === 'following' && !activeTag && styles.tabTextActive]}>Seguindo</Text></Pressable>{activeTag ? <Text style={[styles.tabText, styles.tabTextActive]}>#{activeTag}</Text> : null}</View>
           <View style={styles.headerActions}>
             <Pressable onPress={() => router.push('/(tabs)/clips-create' as never)} style={styles.headerButton} accessibilityRole="button" accessibilityLabel="Criar vídeo curto"><Camera size={22} color={colors.white} strokeWidth={1.8} /></Pressable>
             <Pressable onPress={() => setSearchOpen((value) => !value)} style={styles.headerButton} accessibilityRole="button" accessibilityLabel="Buscar vídeos e hashtags">{searchOpen ? <X size={22} color={colors.white} /> : <Search size={22} color={colors.white} strokeWidth={1.8} />}</Pressable>
@@ -320,6 +380,8 @@ const styles = StyleSheet.create({
   topShade: { position: 'absolute', top: 0, left: 0, right: 0, height: 180, backgroundColor: 'rgba(0,0,0,0.26)' },
   bottomShade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 255, backgroundColor: 'rgba(0,0,0,0.52)' },
   clipOverlay: { ...StyleSheet.absoluteFill, justifyContent: 'flex-end', paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
+  tabText: { color: 'rgba(255,255,255,0.6)', fontSize: 17, fontWeight: '700', marginLeft: 14 },
+  tabTextActive: { color: '#FFFFFF' },
   header: { minHeight: 54, paddingHorizontal: spacing.lg, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   brandIcon: { width: 32, height: 32 },

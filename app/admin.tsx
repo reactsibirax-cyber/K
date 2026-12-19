@@ -126,6 +126,15 @@ export default function AdminScreen() {
     await Linking.openURL(data.signedUrl);
   };
 
+  const toggleVerified = async (userId: string, verified: boolean) => {
+    if (!isSupabaseConfigured) return;
+    setBusyId(userId); setError(null);
+    const { error: rpcError } = await supabase.rpc('admin_set_verified', { p_user_id: userId, p_verified: verified });
+    if (rpcError) setError(rpcError.message);
+    else setResults((current) => current.map((person) => person.id === userId ? { ...person, is_verified: verified } : person));
+    setBusyId(null);
+  };
+
   const toggleBan = async (userId: string) => {
     const banned = !bannedIds.has(userId);
     setBusyId(userId); setError(null);
@@ -211,7 +220,7 @@ export default function AdminScreen() {
           <View style={styles.searchRow}><TextInput value={query} onChangeText={setQuery} onSubmitEditing={() => void search()} placeholder="Buscar @usuário" placeholderTextColor={colors.textMuted} style={styles.searchInput} autoCapitalize="none"/><Pressable onPress={() => void search()} style={styles.searchButton}><Search size={19} color={colors.white}/></Pressable></View>
           {results.map((person) => {
             const isBanned = bannedIds.has(person.id);
-            return <View key={person.id} style={styles.userRow}><View style={styles.personCopy}><Text style={styles.name}>{person.display_name} {person.is_verified ? '✓' : ''}</Text><Text style={styles.username}>@{person.username}</Text></View><Pressable disabled={busyId === person.id} onPress={() => void toggleBan(person.id)} style={[styles.banButton, isBanned && styles.unbanButton]}>{isBanned ? <Check size={15} color={colors.white}/> : <Ban size={15} color={colors.white}/>}<Text style={styles.actionText}>{isBanned ? 'Desbanir' : 'Banir'}</Text></Pressable></View>;
+            return <View key={person.id} style={styles.userRow}><View style={styles.personCopy}><View style={styles.nameRow}><Text style={styles.name}>{person.display_name}</Text>{person.is_verified ? <BadgeCheck size={16} color={colors.accent} fill={colors.accentSoft} /> : null}</View><Text style={styles.username}>@{person.username}</Text></View><Pressable disabled={busyId === person.id} onPress={() => void toggleVerified(person.id, !person.is_verified)} style={[styles.verifyButton, person.is_verified && styles.verifyButtonOn]}><BadgeCheck size={15} color={colors.white}/><Text style={styles.actionText}>{person.is_verified ? 'Tirar selo' : 'Dar selo'}</Text></Pressable><Pressable disabled={busyId === person.id} onPress={() => void toggleBan(person.id)} style={[styles.banButton, isBanned && styles.unbanButton]}>{isBanned ? <Check size={15} color={colors.white}/> : <Ban size={15} color={colors.white}/>}<Text style={styles.actionText}>{isBanned ? 'Desbanir' : 'Banir'}</Text></Pressable></View>;
           })}
           {results.length === 0 && query.trim() ? <View style={styles.emptyCard}><Text style={styles.emptyTitle}>Nenhuma conta encontrada</Text><Text style={styles.empty}>Confira o nome digitado e tente novamente.</Text></View> : null}
           </View> : null}
@@ -222,6 +231,9 @@ export default function AdminScreen() {
 }
 
 const styles = StyleSheet.create({
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  verifyButton: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, paddingHorizontal: spacing.md, borderRadius: radius.full, backgroundColor: colors.accent, marginRight: spacing.sm },
+  verifyButtonOn: { backgroundColor: colors.surfaceElevated, borderWidth: 1, borderColor: colors.accent },
   safe: { flex: 1, backgroundColor: colors.background },
   shell: { flex: 1, width: '100%', maxWidth: 1120, alignSelf: 'center', borderLeftWidth: 1, borderRightWidth: 1, borderColor: colors.borderSubtle, backgroundColor: '#09090C' },
   header: { minHeight: layout.headerHeight, paddingHorizontal: spacing.lg, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.07)', flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: '#0B0A0F' },

@@ -12,7 +12,7 @@ export default function Root({ children }: { children: ReactNode }) {
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
-        <meta name="theme-color" content="#09090B" />
+        <meta name="theme-color" content="#000000" />
         <link rel="apple-touch-icon" href="/k-app-icon.png" />
         <meta
           name="description"
@@ -36,11 +36,9 @@ export default function Root({ children }: { children: ReactNode }) {
 }
 
 const responsiveBackground = `
-body {
-  background-color: #09090B;
-}
-@media (prefers-color-scheme: dark) {
-  body {
-    background-color: #09090B;
-  }
-}`;
+:root { color-scheme: dark; }
+html, body { background-color: #000000; }
+/* Sem barras de rolagem em nenhuma parte do site; a rolagem continua com mouse, trackpad e toque. */
+* { scrollbar-width: none !important; -ms-overflow-style: none !important; }
+*::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; background: transparent !important; }
+`;

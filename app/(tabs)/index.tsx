@@ -200,6 +200,7 @@ export default function FeedScreen() {
         ) : (
           <FlatList
             data={posts}
+            showsVerticalScrollIndicator={false}
             keyExtractor={(item) => item.id}
             ListHeaderComponent={<View>{error ? <Text style={styles.inlineError}>{error}</Text> : null}<StoriesBar /></View>}
             renderItem={({ item }) => (

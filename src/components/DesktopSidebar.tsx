@@ -8,6 +8,7 @@ import {
   Radio,
   Search,
   Send,
+  ShieldCheck,
   SquarePlus,
   UserRound,
 } from 'lucide-react-native';
@@ -93,6 +94,7 @@ export function DesktopSidebar({ compact }: { compact: boolean }) {
       </View>
 
       <View style={styles.footer}>
+        {profile?.is_admin ? renderRow('admin', 'Painel admin', pathname.startsWith('/admin'), () => router.push('/admin' as never), <ShieldCheck size={26} color={colors.accentBright} strokeWidth={1.8} />) : null}
         {renderRow('more', 'Configurações', pathname.startsWith('/account-settings'), () => router.push('/account-settings' as never), <Menu size={26} color={colors.textPrimary} strokeWidth={1.7} />)}
       </View>
     </View>
