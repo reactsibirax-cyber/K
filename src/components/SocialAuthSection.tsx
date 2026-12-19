@@ -8,6 +8,7 @@ import { colors, radius, spacing, typography } from '@/src/theme/tokens';
 interface SocialAuthSectionProps {
   onError: (message: string) => void;
   rememberMe?: boolean;
+  loginHint?: string | null;
 }
 
 const OAUTH_BUTTONS: { provider: OAuthProvider; label: string; badge: string }[] = [
@@ -15,7 +16,7 @@ const OAUTH_BUTTONS: { provider: OAuthProvider; label: string; badge: string }[]
 ];
 
 /** Google fica disponível; Apple/iCloud permanece visível como opção futura, sem iniciar OAuth. */
-export function SocialAuthSection({ onError, rememberMe = true }: SocialAuthSectionProps) {
+export function SocialAuthSection({ onError, rememberMe = true, loginHint = null }: SocialAuthSectionProps) {
   const { refreshProfile } = useAuth();
   const [loadingProvider, setLoadingProvider] = useState<OAuthProvider | null>(null);
 
@@ -24,7 +25,7 @@ export function SocialAuthSection({ onError, rememberMe = true }: SocialAuthSect
     onError('');
     try {
       await setRememberSession(rememberMe);
-      await authService.signInWithOAuth(provider);
+      await authService.signInWithOAuth(provider, loginHint);
       await refreshProfile();
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Falha na autenticação.');

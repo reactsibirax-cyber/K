@@ -87,7 +87,11 @@ export const authService = {
     return data as Profile;
   },
 
-  async signInWithOAuth(provider: OAuthProvider): Promise<Profile | null> {
+  async signInWithOAuth(provider: OAuthProvider, loginHint?: string | null): Promise<Profile | null> {
+    // Com o e-mail da última conta, o Google entra direto nela; sem ele, mostra a escolha de conta.
+    const oauthQueryParams: Record<string, string> = loginHint
+      ? { login_hint: loginHint }
+      : { prompt: 'select_account' };
     if (!isSupabaseConfigured) {
       demoSignedIn = true;
       return demoProfiles[DEMO_CURRENT_USER_ID];
@@ -101,7 +105,7 @@ export const authService = {
       const redirectTo = getOAuthRedirectUrl();
       const { error } = await supabase.auth.signInWithOAuth({
         provider,
-        options: { redirectTo, queryParams: { prompt: 'select_account' } },
+        options: { redirectTo, queryParams: oauthQueryParams },
       });
       assertNoError(error, 'Não foi possível iniciar a autenticação OAuth.');
       return null;
@@ -113,7 +117,7 @@ export const authService = {
       provider,
       options: {
         redirectTo,
-        queryParams: { prompt: 'select_account' },
+        queryParams: oauthQueryParams,
         skipBrowserRedirect: true,
       },
     });

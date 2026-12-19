@@ -1,5 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { saveLastAccount } from '@/src/lib/lastAccount';
 import { isSupabaseConfigured, supabase } from '@/src/lib/supabase';
 import { authService } from '@/src/services/authService';
 import type { Profile } from '@/src/types/database';
@@ -99,6 +100,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       subscription.unsubscribe();
     };
   }, []);
+
+  // Lembra a conta usada (nome, @, foto, e-mail) para oferecer "Continuar como ..." no próximo acesso.
+  useEffect(() => {
+    if (!profile || !session) return;
+    void saveLastAccount({
+      userId: profile.id,
+      displayName: profile.display_name || profile.username,
+      username: profile.username,
+      email: session.user.email ?? null,
+      avatarUrl: profile.avatar_url ?? null,
+      provider: typeof session.user.app_metadata?.provider === 'string' ? session.user.app_metadata.provider : null,
+    });
+  }, [profile, session]);
 
   const signOut = useCallback(async () => {
     await authService.signOut();

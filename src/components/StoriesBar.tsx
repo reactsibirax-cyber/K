@@ -68,9 +68,16 @@ export function StoriesBar() {
             size={layout.avatarSize.lg}
             ring={ownStory ? 'normal' : 'none'}
           />
-          <View style={styles.plusBadge}>
+          {/* O "+" sempre abre a câmera, mesmo quando já existe um story publicado. */}
+          <Pressable
+            onPress={() => router.push('/create-story')}
+            hitSlop={8}
+            style={styles.plusBadge}
+            accessibilityRole="button"
+            accessibilityLabel="Criar story"
+          >
             <Plus size={12} color={colors.white} strokeWidth={3} />
-          </View>
+          </Pressable>
         </View>
         <Text style={styles.label} numberOfLines={1}>
           Seu story
