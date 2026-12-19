@@ -58,6 +58,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         if (!mounted) return;
         setSession(currentSession);
+        // A sessão restaurada pelo Supabase já é a sessão persistida do usuário.
+        // Marcá-la como confirmada evita que o RootNavigator redirecione ao login
+        // ao abrir rotas protegidas diretamente, como /admin.
+        setSessionConfirmed(Boolean(currentSession));
 
         if (currentSession) {
           const loadedProfile = await authService.getCurrentProfile();
