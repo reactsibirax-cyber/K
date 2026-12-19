@@ -19,9 +19,11 @@ CREATE INDEX IF NOT EXISTS idx_post_hashtags_tag ON public.post_hashtags (hashta
 ALTER TABLE public.hashtags ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.post_hashtags ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "hashtags_select_authenticated" ON public.hashtags;
+DROP POLICY IF EXISTS "hashtags_select_authenticated" ON public.post_hashtags;
 CREATE POLICY "hashtags_select_authenticated" ON public.hashtags
   FOR SELECT TO authenticated USING (true);
 DROP POLICY IF EXISTS "post_hashtags_select_authenticated" ON public.post_hashtags;
+DROP POLICY IF EXISTS "post_hashtags_select_authenticated" ON public.hashtags;
 CREATE POLICY "post_hashtags_select_authenticated" ON public.post_hashtags
   FOR SELECT TO authenticated USING (EXISTS (
     SELECT 1 FROM public.posts p WHERE p.id = post_hashtags.post_id AND p.is_archived = false

@@ -113,7 +113,7 @@ CREATE TABLE IF NOT EXISTS public.plans (
   name text NOT NULL,
   price numeric NOT NULL,
   currency text NOT NULL DEFAULT 'BRL',
-  cycle text NOT NULL CHECK (cycle IN ('monthly', 'annual')) NOT NULL DEFAULT 'monthly',
+  cycle text NOT NULL DEFAULT 'monthly' CHECK (cycle IN ('monthly', 'annual')),
   is_kplus boolean NOT NULL DEFAULT false
 );
 

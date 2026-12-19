@@ -432,12 +432,15 @@ GRANT EXECUTE ON FUNCTION public.set_community_member_ban(uuid, uuid, boolean, t
 
 -- Private request queues and audit are readable only by requester/managers.
 DROP POLICY IF EXISTS "community_join_requests_select_private" ON public.community_join_requests;
+DROP POLICY IF EXISTS "community_join_requests_select_private" ON public.community_bans;
 CREATE POLICY "community_join_requests_select_private" ON public.community_join_requests FOR SELECT TO authenticated
   USING (user_id = (SELECT auth.uid()) OR public.can_manage_community(community_id));
 DROP POLICY IF EXISTS "community_bans_select_private" ON public.community_bans;
+DROP POLICY IF EXISTS "community_bans_select_private" ON public.community_moderation_events;
 CREATE POLICY "community_bans_select_private" ON public.community_bans FOR SELECT TO authenticated
   USING (user_id = (SELECT auth.uid()) OR public.can_manage_community(community_id));
 DROP POLICY IF EXISTS "community_moderation_events_select_managers" ON public.community_moderation_events;
+DROP POLICY IF EXISTS "community_moderation_events_select_managers" ON public.community_pins;
 CREATE POLICY "community_moderation_events_select_managers" ON public.community_moderation_events FOR SELECT TO authenticated
   USING (public.can_manage_community(community_id));
 DROP POLICY IF EXISTS "community_pins_select_accessible" ON public.community_pins;
@@ -449,6 +452,7 @@ CREATE POLICY "community_pins_insert_managers" ON public.community_pins FOR INSE
     AND EXISTS (SELECT 1 FROM public.posts p WHERE p.id = post_id AND p.community_id = community_pins.community_id
       AND p.is_archived = false));
 DROP POLICY IF EXISTS "community_pins_delete_managers" ON public.community_pins;
+DROP POLICY IF EXISTS "community_pins_delete_managers" ON public.community_join_requests;
 CREATE POLICY "community_pins_delete_managers" ON public.community_pins FOR DELETE TO authenticated
   USING (public.can_manage_community(community_id));
 
