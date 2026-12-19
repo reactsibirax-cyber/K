@@ -207,9 +207,10 @@ export function StoryCameraControls({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={facing === 'back' ? 'Virar para câmera frontal' : 'Virar para câmera traseira'}
-          disabled={disabled || recording}
+          // Não depende da câmera estar pronta: se a troca falhar, ainda dá para voltar.
+          disabled={recording}
           onPress={onFlip}
-          style={({ pressed }) => [styles.sideButton, pressed && styles.pressed, disabled && styles.disabled]}
+          style={({ pressed }) => [styles.sideButton, pressed && styles.pressed]}
         >
           <SwitchCamera size={25} color={colors.textPrimary} strokeWidth={1.8} />
         </Pressable>

@@ -17,7 +17,7 @@ function firstParam(value: string | string[] | undefined): string | undefined {
 
 export default function AuthCallbackScreen() {
   const router = useRouter();
-  const { profile, loading } = useAuth();
+  const { profile, loading, continueSavedSession } = useAuth();
   const { error, error_description } = useLocalSearchParams<{
     error?: string | string[];
     error_description?: string | string[];
@@ -43,6 +43,9 @@ export default function AuthCallbackScreen() {
 
     if (profile) {
       navigatedRef.current = true;
+      // Voltar do Google é um login explícito: confirma a sessão antes de entrar,
+      // senão a guarda de rotas devolve para a tela "continuar com a conta".
+      continueSavedSession();
       router.replace((profile.profile_completed === false ? '/(auth)/complete-profile' : '/(tabs)') as never);
       return;
     }
@@ -51,7 +54,7 @@ export default function AuthCallbackScreen() {
       navigatedRef.current = true;
       router.replace('/(auth)/login');
     }
-  }, [errorMessage, loading, profile, router, timedOut]);
+  }, [continueSavedSession, errorMessage, loading, profile, router, timedOut]);
 
   const handleBackToLogin = () => {
     if (navigatedRef.current) return;

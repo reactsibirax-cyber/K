@@ -1,4 +1,4 @@
-import { Link, useRouter } from 'expo-router';
+import { Link } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -13,7 +13,6 @@ import { colors, radius, spacing, typography } from '@/src/theme/tokens';
 import { useAuth } from '@/src/context/AuthContext';
 
 export default function LoginScreen() {
-  const router = useRouter();
   const { profile, session, sessionConfirmed, continueSavedSession, signOut, refreshProfile } = useAuth();
   const { width } = useWindowDimensions();
   const isWideWeb = Platform.OS === 'web' && width >= 900;
@@ -46,9 +45,11 @@ export default function LoginScreen() {
     }
   };
 
+  // Só confirma a conta. Quem leva para dentro do app é a guarda de rotas do _layout,
+  // assim não existe a corrida entre "navegar para as abas" e "sessão ainda não confirmada",
+  // que mandava a pessoa de volta para esta tela.
   const continueWithSavedAccount = () => {
     continueSavedSession();
-    router.replace('/(tabs)');
   };
 
   const chooseAnotherAccount = async () => {

@@ -4,8 +4,9 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import 'react-native-reanimated';
-import { AccessibilityInfo, ActivityIndicator, Animated, Image, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { KLogo } from '@/src/components/KLogo';
 import { AuthProvider, useAuth } from '@/src/context/AuthContext';
 import { mfaService } from '@/src/services/mfaService';
 import { colors } from '@/src/theme/tokens';
@@ -22,9 +23,9 @@ function RootNavigator() {
   const { profile, session, sessionConfirmed, loading } = useAuth();
   const segments = useSegments();
   const router = useRouter();
-  const [pulse] = useState(() => new Animated.Value(0));
-  const [arrival] = useState(() => new Animated.Value(0));
-  const [flare] = useState(() => new Animated.Value(0));
+  const [logoIn] = useState(() => new Animated.Value(0));
+  const [splashOpacity] = useState(() => new Animated.Value(1));
+  const [splashGone, setSplashGone] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [introFinished, setIntroFinished] = useState(false);
   const [mfaReadyFor, setMfaReadyFor] = useState<string | null>(null);
@@ -49,49 +50,31 @@ function RootNavigator() {
   }, [profile?.id, session?.access_token, session?.user.id, sessionConfirmed]);
 
   useEffect(() => {
-    let mounted = true;
-    AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
-      if (mounted) setReducedMotion(enabled);
-    }).catch(() => undefined);
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReducedMotion);
-    return () => {
-      mounted = false;
-      subscription.remove();
-    };
+    AccessibilityInfo.isReduceMotionEnabled().then(setReducedMotion).catch(() => undefined);
   }, []);
 
+  // Abertura: só o K grande surge, e depois esvanece revelando o feed.
   useEffect(() => {
-    if (reducedMotion) {
-      arrival.setValue(1);
-      flare.setValue(0);
-      const frame = requestAnimationFrame(() => setIntroFinished(true));
-      return () => cancelAnimationFrame(frame);
-    }
-    const entrance = Animated.sequence([
-      Animated.parallel([
-        Animated.timing(arrival, { toValue: 1, duration: 760, useNativeDriver: true }),
-        Animated.sequence([
-          Animated.delay(380),
-          Animated.timing(flare, { toValue: 1, duration: 150, useNativeDriver: true }),
-          Animated.timing(flare, { toValue: 0, duration: 520, useNativeDriver: true }),
-        ]),
-      ]),
-    ]);
-    entrance.start(({ finished }) => {
-      if (finished) setIntroFinished(true);
-    });
-    return () => entrance.stop();
-  }, [arrival, flare, reducedMotion]);
+    Animated.timing(logoIn, {
+      toValue: 1,
+      duration: reducedMotion ? 0 : 650,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+    const timer = setTimeout(() => setIntroFinished(true), reducedMotion ? 150 : 1200);
+    return () => clearTimeout(timer);
+  }, [logoIn, reducedMotion]);
 
+  const splashReady = !loading && introFinished;
   useEffect(() => {
-    if (!loading || reducedMotion) return;
-    const animation = Animated.loop(Animated.sequence([
-      Animated.timing(pulse, { toValue: 1, duration: 850, useNativeDriver: true }),
-      Animated.timing(pulse, { toValue: 0, duration: 850, useNativeDriver: true }),
-    ]));
-    animation.start();
-    return () => animation.stop();
-  }, [loading, pulse, reducedMotion]);
+    if (!splashReady) return;
+    Animated.timing(splashOpacity, {
+      toValue: 0,
+      duration: reducedMotion ? 0 : 520,
+      easing: Easing.inOut(Easing.cubic),
+      useNativeDriver: true,
+    }).start(({ finished }) => { if (finished) setSplashGone(true); });
+  }, [reducedMotion, splashOpacity, splashReady]);
 
   useEffect(() => {
     if (loading) return;
@@ -116,33 +99,9 @@ function RootNavigator() {
     }
   }, [loading, mfaMustChallenge, mfaReadyFor, profile, router, segments, session, sessionConfirmed]);
 
-  if (loading || !introFinished) {
-    return (
-      <View style={styles.loadingScreen}>
-        <Animated.View style={[styles.brandGlow, { opacity: Animated.add(flare.interpolate({ inputRange: [0, 1], outputRange: [0.18, 0.72] }), pulse.interpolate({ inputRange: [0, 1], outputRange: [0, 0.12] })), transform: [{ scale: Animated.add(flare.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1.55] }), pulse.interpolate({ inputRange: [0, 1], outputRange: [0, 0.08] })) }] }]} />
-        <Animated.View style={[styles.brandIconFrame, {
-          opacity: arrival,
-          transform: [
-            { perspective: 900 },
-            { translateY: arrival.interpolate({ inputRange: [0, 1], outputRange: [-96, 0] }) },
-            { rotateX: arrival.interpolate({ inputRange: [0, 1], outputRange: ['-46deg', '0deg'] }) },
-            { rotateY: arrival.interpolate({ inputRange: [0, 1], outputRange: ['-22deg', '0deg'] }) },
-            { scale: arrival.interpolate({ inputRange: [0, 0.72, 1], outputRange: [0.55, 1.16, 1] }) },
-          ],
-        }]}>
-          <Image source={require('../assets/images/k-app-icon.png')} style={styles.brandIcon} />
-        </Animated.View>
-        <Text style={styles.loadingTagline}>Conecte-se com o mundo</Text>
-        <View style={styles.loadingDots}><View style={styles.loadingDot} /><View style={[styles.loadingDot, styles.loadingDotSecond]} /><View style={[styles.loadingDot, styles.loadingDotThird]} /></View>
-      </View>
-    );
-  }
+  const mfaGate = Boolean(profile && session && sessionConfirmed && mfaReadyFor !== session.user.id);
 
-  if (profile && session && sessionConfirmed && mfaReadyFor !== session.user.id) {
-    return <View style={styles.loadingScreen}><ActivityIndicator size="large" color={colors.accent} /><Text style={styles.loadingTagline}>Verificando a segurança da conta…</Text></View>;
-  }
-
-  return (
+  const navigator = (
     <Stack
       screenOptions={{
         headerShown: false,
@@ -180,6 +139,21 @@ function RootNavigator() {
       />
     </Stack>
   );
+
+  return (
+    <View style={styles.root}>
+      {loading ? null : mfaGate ? (
+        <View style={styles.gate}><ActivityIndicator size="large" color={colors.accent} /></View>
+      ) : navigator}
+      {splashGone ? null : (
+        <Animated.View pointerEvents={splashReady ? 'none' : 'auto'} style={[styles.splash, { opacity: splashOpacity }]}>
+          <Animated.View style={{ opacity: logoIn, transform: [{ scale: logoIn.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }}>
+            <KLogo size={132} />
+          </Animated.View>
+        </Animated.View>
+      )}
+    </View>
+  );
 }
 
 export default function RootLayout() {
@@ -212,22 +186,7 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
-  loadingScreen: {
-    flex: 1,
-    backgroundColor: colors.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    overflow: 'hidden',
-  },
-  brandGlow: { position: 'absolute', width: 190, height: 190, borderRadius: 95, backgroundColor: colors.accent, opacity: 0.5 },
-  brandIconFrame: { width: 82, height: 82, borderRadius: 22, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', shadowColor: colors.accent, shadowOpacity: 0.52, shadowRadius: 26, elevation: 14 },
-  brandIcon: { width: '100%', height: '100%' },
-  loadingTagline: { color: '#A1A1AA', fontSize: 14 },
-  loadingDots: { flexDirection: 'row', gap: 6, marginTop: 22 },
-  loadingDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.accent },
-  loadingDotSecond: { backgroundColor: '#C084FC' },
-  loadingDotThird: { backgroundColor: '#EC4899' },
+  root: { flex: 1, backgroundColor: colors.background },
+  gate: { flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
+  splash: { ...StyleSheet.absoluteFillObject, backgroundColor: '#000000', alignItems: 'center', justifyContent: 'center', zIndex: 100 },
 });
-
-

@@ -2,7 +2,7 @@ import { LikeBurst } from '@/src/components/LikeBurst';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { Eye, Heart, MessageCircle, Send, Star, X } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, Eye, Heart, MessageCircle, Send, Star, Trash2, X } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -10,6 +10,7 @@ import {
   Dimensions,
   Linking,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -86,6 +87,9 @@ export default function StoryViewerScreen() {
   const [sendingStoryReply, setSendingStoryReply] = useState(false);
   const [storyReplySent, setStoryReplySent] = useState(false);
   const [storyActionError, setStoryActionError] = useState<string | null>(null);
+  const [stageWidth, setStageWidth] = useState(0);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const [progressAnim] = useState(() => new Animated.Value(0));
   const progressValueRef = useRef(0);
@@ -278,7 +282,7 @@ export default function StoryViewerScreen() {
 
   // Anima barra de progresso do story atual
   useEffect(() => {
-    if (!currentStory || isPaused) return;
+    if (!currentStory || isPaused || confirmDelete) return;
 
     const totalDuration =
       currentMediaType === 'video'
@@ -302,20 +306,67 @@ export default function StoryViewerScreen() {
     return () => {
       animation.stop();
     };
-  }, [currentStory, currentMediaType, goNext, isPaused, progressAnim]);
+  }, [confirmDelete, currentStory, currentMediaType, goNext, isPaused, progressAnim]);
 
   const screenWidth = useMemo(() => Dimensions.get('window').width, []);
 
   const handleTap = useCallback(
     (locationX: number) => {
-      if (locationX < screenWidth * 0.35) {
+      // Usa a largura real do story (no computador ele é mais estreito que a janela).
+      const width = stageWidth || screenWidth;
+      if (locationX < width * 0.35) {
         goPrev();
       } else {
         goNext();
       }
     },
-    [goNext, goPrev, screenWidth],
+    [goNext, goPrev, screenWidth, stageWidth],
   );
+
+  // Teclado no computador: setas navegam, Esc fecha.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onKey = (event: KeyboardEvent) => {
+      if (confirmDelete) return;
+      if (event.key === 'ArrowLeft') goPrev();
+      else if (event.key === 'ArrowRight') goNext();
+      else if (event.key === 'Escape') handleClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [confirmDelete, goNext, goPrev, handleClose]);
+
+  const handleDeleteStory = useCallback(async () => {
+    if (!currentStory || deleting) return;
+    setDeleting(true);
+    setStoryActionError(null);
+    try {
+      await socialService.deleteStory(currentStory);
+      setConfirmDelete(false);
+      const groupSize = groups[groupIndex]?.stories.length ?? 0;
+      const nextGroups = groups
+        .map((group, index) => index === groupIndex
+          ? { ...group, stories: group.stories.filter((item) => item.id !== currentStory.id) }
+          : group)
+        .filter((group) => group.stories.length > 0);
+      if (nextGroups.length === 0) {
+        handleClose();
+        return;
+      }
+      setGroups(nextGroups);
+      if (groupSize > 1) {
+        setStoryIndex(Math.min(storyIndex, groupSize - 2));
+      } else {
+        setGroupIndex(Math.min(groupIndex, nextGroups.length - 1));
+        setStoryIndex(0);
+      }
+    } catch (error) {
+      setConfirmDelete(false);
+      setStoryActionError(error instanceof Error ? error.message : 'Não foi possível excluir o story.');
+    } finally {
+      setDeleting(false);
+    }
+  }, [currentStory, deleting, groupIndex, groups, handleClose, storyIndex]);
 
   const handleOverlayPress = useCallback((overlay: StoryOverlay) => {
     if (overlay.kind === 'mention' && overlay.target_user_id) {
@@ -380,6 +431,7 @@ export default function StoryViewerScreen() {
       {/* Camada de toque esquerda/direita e pausa */}
       <Pressable
         style={StyleSheet.absoluteFill}
+        onLayout={(event) => setStageWidth(event.nativeEvent.layout.width)}
         onPress={(e) => handleTap(e.nativeEvent.locationX)}
         onLongPress={() => setIsPaused(true)}
         onPressOut={() => setIsPaused(false)}
@@ -476,6 +528,18 @@ export default function StoryViewerScreen() {
             </View>
           </View>
 
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          {isOwnStory ? (
+            <Pressable
+              onPress={() => setConfirmDelete(true)}
+              style={styles.closeButton}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel="Excluir story"
+            >
+              <Trash2 size={20} color={colors.white} />
+            </Pressable>
+          ) : null}
           <Pressable
             onPress={handleClose}
             style={styles.closeButton}
@@ -485,8 +549,38 @@ export default function StoryViewerScreen() {
           >
             <X size={24} color={colors.white} />
           </Pressable>
+          </View>
         </View>
       </SafeAreaView>
+
+      {/* Setas de voltar/avançar para quem usa mouse */}
+      {Platform.OS === 'web' ? (
+        <>
+          {storyIndex > 0 || groupIndex > 0 ? (
+            <Pressable onPress={goPrev} style={[styles.navArrow, styles.navArrowLeft]} accessibilityRole="button" accessibilityLabel="Story anterior">
+              <ChevronLeft size={22} color={colors.white} />
+            </Pressable>
+          ) : null}
+          <Pressable onPress={goNext} style={[styles.navArrow, styles.navArrowRight]} accessibilityRole="button" accessibilityLabel="Próximo story">
+            <ChevronRight size={22} color={colors.white} />
+          </Pressable>
+        </>
+      ) : null}
+
+      {confirmDelete ? (
+        <View style={styles.confirmBackdrop}>
+          <View style={styles.confirmCard}>
+            <Text style={styles.confirmTitle}>Excluir este story?</Text>
+            <Text style={styles.confirmText}>Ele sai do ar agora para todo mundo e não dá para desfazer.</Text>
+            <Pressable onPress={() => void handleDeleteStory()} disabled={deleting} style={styles.confirmDanger} accessibilityRole="button">
+              <Text style={styles.confirmDangerText}>{deleting ? 'Excluindo…' : 'Excluir'}</Text>
+            </Pressable>
+            <Pressable onPress={() => setConfirmDelete(false)} disabled={deleting} style={styles.confirmCancel} accessibilityRole="button">
+              <Text style={styles.confirmCancelText}>Cancelar</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
 
       {/* Rodapé: Legenda */}
       {Boolean(currentStory.caption) && (
@@ -714,6 +808,17 @@ const styles = StyleSheet.create({
     fontSize: typography.fontSize.xs,
     fontWeight: typography.fontWeight.bold,
   },
+  navArrow: { position: 'absolute', top: '50%', width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center', zIndex: 5 },
+  navArrowLeft: { left: 10 },
+  navArrowRight: { right: 10 },
+  confirmBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center', zIndex: 20, padding: spacing.lg },
+  confirmCard: { width: '100%', maxWidth: 320, backgroundColor: colors.surfaceElevated, borderRadius: 18, padding: spacing.lg, gap: spacing.sm },
+  confirmTitle: { color: colors.textPrimary, fontSize: typography.fontSize.lg, fontWeight: typography.fontWeight.bold, textAlign: 'center' },
+  confirmText: { color: colors.textSecondary, fontSize: typography.fontSize.sm, textAlign: 'center', marginBottom: spacing.sm },
+  confirmDanger: { height: 46, borderRadius: radius.full, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center' },
+  confirmDangerText: { color: colors.white, fontWeight: typography.fontWeight.bold },
+  confirmCancel: { height: 44, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
+  confirmCancelText: { color: colors.textPrimary, fontWeight: typography.fontWeight.semibold },
   closeButton: {
     width: 36,
     height: 36,

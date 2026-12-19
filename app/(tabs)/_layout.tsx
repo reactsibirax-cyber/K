@@ -1,9 +1,10 @@
 import { Tabs } from 'expo-router';
 import { Clapperboard, Compass, House, Plus, UserRound } from 'lucide-react-native';
 import React from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import Svg, { Polygon } from 'react-native-svg';
+import { DesktopSidebar } from '@/src/components/DesktopSidebar';
 import { colors, glow, layout, motion } from '@/src/theme/tokens';
 
 /** Ícone da aba com um ponto roxo que aparece na aba ativa. */
@@ -33,14 +34,20 @@ function CreateHex() {
 }
 
 export default function TabLayout() {
+  const { width } = useWindowDimensions();
+  // No computador (navegador largo) o menu fica na lateral, como no Instagram web.
+  const desktop = Platform.OS === 'web' && width >= 900;
   return (
+    <View style={styles.shell}>
+      {desktop ? <DesktopSidebar compact={width < 1264} /> : null}
+      <View style={styles.content}>
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarShowLabel: false,
         tabBarActiveTintColor: colors.white,
         tabBarInactiveTintColor: colors.textSecondary,
-        tabBarStyle: {
+        tabBarStyle: desktop ? { display: 'none' } : {
           backgroundColor: colors.background,
           borderTopColor: colors.borderSubtle,
           borderTopWidth: 1,
@@ -60,10 +67,14 @@ export default function TabLayout() {
       <Tabs.Screen name="two" options={{ href: null }} />
       <Tabs.Screen name="clips-create" options={{ href: null }} />
     </Tabs>
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  shell: { flex: 1, flexDirection: 'row', backgroundColor: colors.background },
+  content: { flex: 1 },
   iconWrap: { alignItems: 'center', justifyContent: 'center', height: 32, width: 40 },
   dot: { position: 'absolute', bottom: -8, width: 4, height: 4, borderRadius: 2, backgroundColor: colors.accent },
   createWrap: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', marginTop: -10, ...glow },

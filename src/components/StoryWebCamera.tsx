@@ -204,7 +204,8 @@ export const StoryWebCamera = forwardRef<StoryWebCameraHandle, StoryWebCameraPro
         }
         let stream: MediaStream;
         const videoConstraints: MediaTrackConstraints = {
-          facingMode: { ideal: facing },
+          // A API do navegador só entende 'user' (frontal) e 'environment' (traseira).
+          facingMode: { ideal: facing === 'front' ? 'user' : 'environment' },
           width: { ideal: 720 },
           height: { ideal: 1280 },
           frameRate: { ideal: 30, max: 30 },
@@ -232,6 +233,8 @@ export const StoryWebCamera = forwardRef<StoryWebCameraHandle, StoryWebCameraPro
         video.style.width = '100%';
         video.style.height = '100%';
         video.style.objectFit = 'cover';
+        // Como no Instagram: a prévia da câmera frontal é espelhada (a foto salva não).
+        video.style.transform = facing === 'front' ? 'scaleX(-1)' : 'none';
         container?.appendChild(video);
         videoRef.current = video;
         await video.play();

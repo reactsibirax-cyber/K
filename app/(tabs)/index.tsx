@@ -1,8 +1,9 @@
 import { useRouter } from 'expo-router';
-import { Bell, Plus, Search, Send } from 'lucide-react-native';
+import { Bell, Plus, Radio, Search, Send } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   FlatList,
   Pressable,
   RefreshControl,
@@ -13,6 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CommentsModal } from '@/src/components/CommentsModal';
+import { DesktopRightRail } from '@/src/components/DesktopRightRail';
 import { KLogo } from '@/src/components/KLogo';
 import { PostCard } from '@/src/components/PostCard';
 import { StoriesBar } from '@/src/components/StoriesBar';
@@ -25,7 +27,8 @@ const PAGE_SIZE = 10;
 export default function FeedScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const isWideWeb = width >= 900;
+  const isWideWeb = Platform.OS === 'web' && width >= 900;
+  const showRail = isWideWeb && width >= 1180;
 
   const [posts, setPosts] = useState<Post[]>([]);
   const [page, setPage] = useState(0);
@@ -163,9 +166,10 @@ export default function FeedScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <View style={isWideWeb ? styles.desktopRow : styles.mobileFill}>
         <View style={[styles.centeredShell, isWideWeb && styles.centeredShellWide]}>
-        {/* Header fixo da marca K */}
-        <View style={styles.header}>
+        {/* Cabeçalho da marca K: no computador o menu lateral já cumpre esse papel */}
+        {isWideWeb ? null : <View style={styles.header}>
           <View style={styles.headerLeft}>
             <KLogo size={34} />
             <Pressable onPress={() => router.push('/notifications' as never)} hitSlop={8} style={styles.headerIconBtn} accessibilityLabel="Abrir atividade">
@@ -176,6 +180,9 @@ export default function FeedScreen() {
             </Pressable>
           </View>
           <View style={styles.headerActions}>
+            <Pressable onPress={() => router.push('/(tabs)/lives')} hitSlop={8} style={styles.headerIconBtn} accessibilityLabel="Abrir lives">
+              <Radio size={22} color={colors.textPrimary} strokeWidth={1.8} />
+            </Pressable>
             <Pressable onPress={() => router.push('/(tabs)/create')} hitSlop={8} style={styles.headerIconBtn} accessibilityLabel="Criar publicação">
               <Plus size={24} color={colors.textPrimary} strokeWidth={1.8} />
             </Pressable>
@@ -183,7 +190,7 @@ export default function FeedScreen() {
               <Search size={22} color={colors.textPrimary} strokeWidth={1.8} />
             </Pressable>
           </View>
-        </View>
+        </View>}
 
         {loading ? (
           <View style={styles.centerState}>
@@ -240,6 +247,8 @@ export default function FeedScreen() {
             }
           />
         )}
+        </View>
+        {showRail ? <DesktopRightRail /> : null}
       </View>
 
       <CommentsModal
@@ -266,7 +275,9 @@ const styles = StyleSheet.create({
     borderRightWidth: 0,
     backgroundColor: colors.background,
   },
-  centeredShellWide: { maxWidth: 760, borderLeftWidth: 1, borderRightWidth: 1, borderColor: colors.borderSubtle },
+  centeredShellWide: { maxWidth: 470, alignSelf: 'auto', borderLeftWidth: 0, borderRightWidth: 0 },
+  desktopRow: { flex: 1, flexDirection: 'row', justifyContent: 'center', gap: 64, paddingHorizontal: spacing.lg },
+  mobileFill: { flex: 1 },
   header: {
     height: layout.headerHeight,
     paddingHorizontal: spacing.lg,

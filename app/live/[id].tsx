@@ -7,7 +7,10 @@ import {
   Mic,
   MicOff,
   Radio,
+  Search,
   Send,
+  SwitchCamera,
+  UserPlus,
   X,
 } from 'lucide-react-native';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -15,6 +18,7 @@ import {
   ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -24,12 +28,16 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { LiveVideoStage } from '@/src/components/LiveVideoStage';
+import type { LiveStageStatus } from '@/src/components/LiveVideoStage.types';
 import { isSupabaseConfigured, supabase } from '@/src/lib/supabase';
 import { authService } from '@/src/services/authService';
 import { DEMO_CURRENT_USER_ID, demoLives } from '@/src/services/demoData';
+import { liveRoomService, type LiveGuest } from '@/src/services/liveRoomService';
 import { liveService } from '@/src/services/liveService';
+import { socialService } from '@/src/services/socialService';
 import { colors, layout, radius, spacing, typography } from '@/src/theme/tokens';
-import type { LiveComment, LiveStream } from '@/src/types/database';
+import type { LiveComment, LiveStream, Profile } from '@/src/types/database';
 import { getProfileInitials } from '@/src/utils/socialHelpers';
 
 export default function LiveRoomScreen() {
@@ -47,6 +55,25 @@ export default function LiveRoomScreen() {
   const [micEnabled, setMicEnabled] = useState(true);
   const [cameraEnabled, setCameraEnabled] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Vídeo ao vivo (LiveKit): status da sala, permissão de transmitir e convites.
+  const [stageStatus, setStageStatus] = useState<LiveStageStatus>('connecting');
+  const [stageDetail, setStageDetail] = useState<string | null>(null);
+  const [canPublish, setCanPublish] = useState(false);
+  const [facing, setFacing] = useState<'front' | 'back'>('front');
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [guests, setGuests] = useState<LiveGuest[]>([]);
+  const [inviteQuery, setInviteQuery] = useState('');
+  const [inviteResults, setInviteResults] = useState<Profile[]>([]);
+  const [inviteBusyId, setInviteBusyId] = useState<string | null>(null);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+
+  const handleStageStatus = useCallback((status: LiveStageStatus, detail?: string, publish?: boolean) => {
+    setStageStatus(status);
+    setStageDetail(detail ?? null);
+    if (typeof publish === 'boolean') setCanPublish(publish);
+  }, []);
 
   const listRef = useRef<FlatList<LiveComment>>(null);
 
@@ -125,6 +152,66 @@ export default function LiveRoomScreen() {
       unsubscribe?.();
     };
   }, [liveId, scrollToEnd]);
+
+  const iAmHost = Boolean(live) && live?.host_id === currentUserId;
+
+  // Quem só assiste e ganha um convite passa a transmitir: reconecta com o novo acesso.
+  useEffect(() => {
+    if (!live || live.status === 'ended' || iAmHost || canPublish || stageStatus !== 'live') return;
+    const timer = setInterval(() => {
+      void liveRoomService.isGuest(liveId, currentUserId).then((invited) => {
+        if (invited) setRefreshKey((value) => value + 1);
+      }).catch(() => undefined);
+    }, 8000);
+    return () => clearInterval(timer);
+  }, [canPublish, currentUserId, iAmHost, live, liveId, stageStatus]);
+
+  const loadGuests = useCallback(async () => {
+    try { setGuests(await liveRoomService.listGuests(liveId)); } catch { /* lista é opcional */ }
+  }, [liveId]);
+
+  useEffect(() => {
+    if (inviteOpen) void loadGuests();
+  }, [inviteOpen, loadGuests]);
+
+  useEffect(() => {
+    if (!inviteOpen) return;
+    const term = inviteQuery.trim().replace(/^@/, '');
+    if (term.length < 2) { setInviteResults([]); return; }
+    let active = true;
+    const timer = setTimeout(() => {
+      void socialService.searchProfiles(term).then((found) => {
+        if (active) setInviteResults(found.filter((person) => person.id !== currentUserId).slice(0, 8));
+      }).catch(() => { if (active) setInviteResults([]); });
+    }, 250);
+    return () => { active = false; clearTimeout(timer); };
+  }, [currentUserId, inviteOpen, inviteQuery]);
+
+  const handleInvite = useCallback(async (person: Profile) => {
+    setInviteBusyId(person.id);
+    setInviteError(null);
+    try {
+      await liveRoomService.inviteGuest(liveId, person.id);
+      await loadGuests();
+    } catch (error) {
+      setInviteError(error instanceof Error ? error.message : 'Não foi possível convidar.');
+    } finally {
+      setInviteBusyId(null);
+    }
+  }, [liveId, loadGuests]);
+
+  const handleRemoveGuest = useCallback(async (userId: string) => {
+    setInviteBusyId(userId);
+    setInviteError(null);
+    try {
+      await liveRoomService.removeGuest(liveId, userId);
+      await loadGuests();
+    } catch (error) {
+      setInviteError(error instanceof Error ? error.message : 'Não foi possível remover.');
+    } finally {
+      setInviteBusyId(null);
+    }
+  }, [liveId, loadGuests]);
 
   const handleClose = useCallback(() => {
     if (router.canGoBack()) {
@@ -216,7 +303,18 @@ export default function LiveRoomScreen() {
         <View style={styles.stageGlowTop} />
         <View style={styles.stageGlowBottom} />
 
-        <View style={styles.stageCenter}>
+        {!isEnded ? (
+          <LiveVideoStage
+            liveId={liveId}
+            refreshKey={refreshKey}
+            micEnabled={micEnabled}
+            cameraEnabled={cameraEnabled}
+            facing={facing}
+            onStatus={handleStageStatus}
+          />
+        ) : null}
+
+        {stageStatus === 'live' && !isEnded ? null : <View style={styles.stageCenter}>
           <View style={styles.hostAvatarRing}>
             {live.host?.avatar_url ? (
               <Image
@@ -243,13 +341,16 @@ export default function LiveRoomScreen() {
               {isEnded
                 ? 'Transmissão encerrada'
                 : isHost
-                  ? cameraEnabled
-                    ? 'Câmera ativa • Stream WebRTC/LiveKit pronto'
-                    : 'Câmera pausada'
+                  ? stageStatus === 'connecting'
+                    ? 'Conectando a câmera…'
+                    : cameraEnabled
+                      ? 'Câmera ativa'
+                      : 'Câmera pausada'
                   : 'Assistindo transmissão ao vivo'}
             </Text>
           </View>
-        </View>
+          {stageDetail && !isEnded ? <Text style={styles.stageNotice}>{stageDetail}</Text> : null}
+        </View>}
       </View>
 
       {/* Overlay superior */}
@@ -326,7 +427,7 @@ export default function LiveRoomScreen() {
         </View>
 
         {/* Controles rápidos de mídia para o host */}
-        {isHost && !isEnded && (
+        {(isHost || canPublish) && !isEnded && (
           <View style={styles.hostControlsRow}>
             <Pressable
               onPress={() => setMicEnabled((v) => !v)}
@@ -355,6 +456,26 @@ export default function LiveRoomScreen() {
                 <CameraOff size={16} color={colors.danger} />
               )}
             </Pressable>
+
+            <Pressable
+              onPress={() => setFacing((value) => (value === 'front' ? 'back' : 'front'))}
+              style={styles.mediaControlBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Virar câmera"
+            >
+              <SwitchCamera size={16} color={colors.white} />
+            </Pressable>
+
+            {isHost ? (
+              <Pressable
+                onPress={() => setInviteOpen(true)}
+                style={styles.mediaControlBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Convidar pessoas para a live"
+              >
+                <UserPlus size={16} color={colors.white} />
+              </Pressable>
+            ) : null}
           </View>
         )}
       </SafeAreaView>
@@ -419,11 +540,75 @@ export default function LiveRoomScreen() {
           )}
         </SafeAreaView>
       </KeyboardAvoidingView>
+
+      <Modal visible={inviteOpen} transparent animationType="slide" onRequestClose={() => setInviteOpen(false)}>
+        <View style={styles.inviteBackdrop}>
+          <View style={styles.inviteSheet}>
+            <View style={styles.inviteHeader}>
+              <Text style={styles.inviteTitle}>Convidar para a live</Text>
+              <Pressable onPress={() => setInviteOpen(false)} hitSlop={10} accessibilityLabel="Fechar"><X size={20} color={colors.textPrimary} /></Pressable>
+            </View>
+            <Text style={styles.inviteHint}>Quem você convidar entra no palco com câmera e microfone ao abrir esta live. Até 3 convidados.</Text>
+            <View style={styles.inviteSearch}>
+              <Search size={16} color={colors.textMuted} />
+              <TextInput
+                value={inviteQuery}
+                onChangeText={setInviteQuery}
+                placeholder="Buscar por @usuário"
+                placeholderTextColor={colors.textMuted}
+                autoCapitalize="none"
+                style={styles.inviteInput}
+              />
+            </View>
+            {inviteError ? <Text style={styles.inviteError}>{inviteError}</Text> : null}
+            {guests.length > 0 ? <Text style={styles.inviteSection}>No palco</Text> : null}
+            {guests.map((item) => (
+              <View key={item.user_id} style={styles.inviteRow}>
+                <Text style={styles.inviteName} numberOfLines={1}>@{item.guest?.username ?? 'usuario'}</Text>
+                <Pressable disabled={inviteBusyId === item.user_id} onPress={() => void handleRemoveGuest(item.user_id)} style={styles.inviteRemove}><Text style={styles.inviteRemoveText}>Remover</Text></Pressable>
+              </View>
+            ))}
+            {inviteResults.length > 0 ? <Text style={styles.inviteSection}>Resultados</Text> : null}
+            {inviteResults.map((person) => {
+              const already = guests.some((item) => item.user_id === person.id);
+              return (
+                <View key={person.id} style={styles.inviteRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.inviteName} numberOfLines={1}>{person.display_name}</Text>
+                    <Text style={styles.inviteUser} numberOfLines={1}>@{person.username}</Text>
+                  </View>
+                  <Pressable disabled={already || inviteBusyId === person.id} onPress={() => void handleInvite(person)} style={[styles.inviteAdd, already && styles.inviteAddDone]}>
+                    <Text style={styles.inviteAddText}>{already ? 'Convidado' : 'Convidar'}</Text>
+                  </Pressable>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  stageNotice: { color: colors.textSecondary, fontSize: typography.fontSize.sm, textAlign: 'center', marginTop: spacing.md, paddingHorizontal: spacing.xl },
+  inviteBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.6)' },
+  inviteSheet: { backgroundColor: colors.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: spacing.lg, gap: spacing.sm, maxHeight: '75%', borderTopWidth: 1, borderColor: colors.border },
+  inviteHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  inviteTitle: { color: colors.textPrimary, fontSize: typography.fontSize.lg, fontWeight: typography.fontWeight.bold },
+  inviteHint: { color: colors.textSecondary, fontSize: typography.fontSize.sm },
+  inviteSearch: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.surfaceElevated, borderRadius: radius.full, paddingHorizontal: spacing.md, height: 44 },
+  inviteInput: { flex: 1, color: colors.textPrimary, fontSize: typography.fontSize.md },
+  inviteError: { color: colors.danger, fontSize: typography.fontSize.sm },
+  inviteSection: { color: colors.textMuted, fontSize: typography.fontSize.xs, textTransform: 'uppercase', letterSpacing: 0.6, marginTop: spacing.sm },
+  inviteRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs },
+  inviteName: { color: colors.textPrimary, fontSize: typography.fontSize.md, fontWeight: typography.fontWeight.semibold, flexShrink: 1 },
+  inviteUser: { color: colors.textMuted, fontSize: typography.fontSize.sm },
+  inviteAdd: { backgroundColor: colors.accent, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.full },
+  inviteAddDone: { backgroundColor: colors.surfaceElevated },
+  inviteAddText: { color: colors.white, fontSize: typography.fontSize.sm, fontWeight: typography.fontWeight.bold },
+  inviteRemove: { marginLeft: 'auto', paddingHorizontal: spacing.md, paddingVertical: spacing.xs, borderRadius: radius.full, borderWidth: 1, borderColor: colors.danger },
+  inviteRemoveText: { color: colors.danger, fontSize: typography.fontSize.sm, fontWeight: typography.fontWeight.semibold },
   root: {
     flex: 1,
     backgroundColor: colors.black,

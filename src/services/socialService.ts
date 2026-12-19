@@ -422,6 +422,21 @@ export const socialService = {
     };
   },
 
+  /** Tira o story do ar na hora: apaga o registro e, se houver, o arquivo privado. Só o autor consegue. */
+  async deleteStory(story: Pick<Story, 'id' | 'media_path'>): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const index = demoStories.findIndex((item) => item.id === story.id);
+      if (index >= 0) demoStories.splice(index, 1);
+      return;
+    }
+    const { error } = await supabase.from('stories').delete().eq('id', story.id);
+    assertNoError(error, 'Não foi possível excluir o story.');
+    if (story.media_path) {
+      // Limpeza do arquivo é "melhor esforço": o story já saiu do ar.
+      await supabase.storage.from('stories-private').remove([story.media_path]).catch(() => undefined);
+    }
+  },
+
   async markStoryViewed(storyId: string): Promise<void> {
     if (!isSupabaseConfigured) {
       demoViewedStoryIds.add(storyId);
