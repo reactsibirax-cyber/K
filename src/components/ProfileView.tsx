@@ -3,7 +3,6 @@ import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   ArrowLeft,
-  BadgeCheck,
   Ban,
   Film,
   Grid3X3,
@@ -19,6 +18,7 @@ import {
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   FlatList,
   Modal,
   Pressable,
@@ -32,6 +32,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '@/src/components/Avatar';
+import { VerifiedBadge } from '@/src/components/VerifiedBadge';
 import { AccountSettingsButton } from '@/src/components/AccountSettingsButton';
 import { ProfileActionMenu } from '@/src/components/ProfileActionMenu';
 import { ProfileReportModal } from '@/src/components/ProfileReportModal';
@@ -130,7 +131,8 @@ export function ProfileView({ userId, showBackButton = false }: ProfileViewProps
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
   const [commentsPostId, setCommentsPostId] = useState<string | null>(null);
 
-  const contentWidth = Math.min(windowWidth, layout.maxContentWidth);
+  const isDesktopWeb = Platform.OS === 'web' && windowWidth >= 900;
+  const contentWidth = isDesktopWeb ? Math.min(windowWidth - 300, 1120) : Math.min(windowWidth, layout.maxContentWidth);
   const gridTileSize = Math.floor((contentWidth - 4) / 3);
 
   const loadData = useCallback(async () => {
@@ -395,12 +397,12 @@ export function ProfileView({ userId, showBackButton = false }: ProfileViewProps
     if (!profile) return null;
 
     return (
-      <View style={styles.profileInfoSection}>
-        <View style={styles.topRow}>
+      <View style={[styles.profileInfoSection, isDesktopWeb && styles.profileInfoSectionDesktop]}>
+        <View style={[styles.topRow, isDesktopWeb && styles.topRowDesktop]}>
           <Avatar
             uri={profile.avatar_url}
             name={profile.display_name ?? profile.username}
-            size={layout.avatarSize.xl}
+            size={isDesktopWeb ? 150 : layout.avatarSize.xl}
             ring="gradient"
           />
 
@@ -423,9 +425,6 @@ export function ProfileView({ userId, showBackButton = false }: ProfileViewProps
         <View style={styles.bioBlock}>
           <View style={styles.displayNameRow}>
             <Text style={styles.displayName}>{profile.display_name}</Text>
-            {profile.is_verified ? (
-              <BadgeCheck size={16} color={colors.accent} fill={colors.accentSoft} />
-            ) : null}
           </View>
           {profile.bio ? <Text style={styles.bioText}>{profile.bio}</Text> : null}
           {profile.website ? (
@@ -514,7 +513,7 @@ export function ProfileView({ userId, showBackButton = false }: ProfileViewProps
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <View style={styles.centeredShell}>
+      <View style={[styles.centeredShell, isDesktopWeb && styles.centeredShellDesktop]}>
         {/* Header Superior */}
         <View style={styles.header}>
           <View style={styles.headerLeft}>
@@ -526,6 +525,7 @@ export function ProfileView({ userId, showBackButton = false }: ProfileViewProps
             <Text style={styles.headerUsername} numberOfLines={1}>
               @{profile?.username ?? 'perfil'}
             </Text>
+            {profile?.is_verified ? <VerifiedBadge size={19} /> : null}
           </View>
 
           <View style={styles.headerRight}>
@@ -779,6 +779,9 @@ const styles = StyleSheet.create({
     borderRightWidth: 1,
     borderColor: colors.borderSubtle,
   },
+  centeredShellDesktop: {
+    maxWidth: 1120,
+  },
   header: {
     height: layout.headerHeight,
     paddingHorizontal: spacing.lg,
@@ -830,16 +833,26 @@ const styles = StyleSheet.create({
     paddingTop: spacing.xl,
     gap: spacing.lg,
   },
+  profileInfoSectionDesktop: {
+    paddingHorizontal: 44,
+    paddingTop: 34,
+    gap: 24,
+  },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xl,
   },
+  topRowDesktop: {
+    gap: 72,
+    minHeight: 170,
+    paddingHorizontal: 24,
+  },
   statsRow: {
     flex: 1,
     flexDirection: 'row',
     justifyContent: 'space-around',
-  },
+  }
   statItem: {
     alignItems: 'center',
     gap: 2,
