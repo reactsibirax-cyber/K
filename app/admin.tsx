@@ -1,13 +1,14 @@
+import { VerifiedBadge } from '@/src/components/VerifiedBadge';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, BadgeCheck, Ban, Check, CreditCard, Crown, DollarSign, Flag, Radio, Search, ShieldCheck, Users, X } from 'lucide-react-native';
+import { ArrowLeft, BadgeCheck, Ban, Check, Flag, Search, ShieldCheck, Users, X } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/src/context/AuthContext';
 import { isSupabaseConfigured, supabase } from '@/src/lib/supabase';
 import { socialService } from '@/src/services/socialService';
-import type { AdminLiveSummary, AdminMaster, AdminSalesReport, PaymentGateway, Profile } from '@/src/types/database';
+import type { Profile } from '@/src/types/database';
 import { colors, layout, radius, spacing, typography } from '@/src/theme/tokens';
 
 interface VerificationRequestRow {
@@ -52,13 +53,7 @@ export default function AdminScreen() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [activeSection, setActiveSection] = useState<'reports' | 'verification' | 'users' | 'sales' | 'live' | 'masters' | 'gateway'>('reports');
-  const [salesReport, setSalesReport] = useState<AdminSalesReport | null>(null);
-  const [liveSummary, setLiveSummary] = useState<AdminLiveSummary | null>(null);
-  const [masters, setMasters] = useState<AdminMaster[]>([]);
-  const [gateway, setGateway] = useState<PaymentGateway | null>(null);
-  const [gatewayForm, setGatewayForm] = useState({ siteName: 'K', supportEmail: '', checkoutUrl: '', isEnabled: true });
-  const [plans, setPlans] = useState<Array<{ id: string; name: string; price: number }>>([]);
+  const [activeSection, setActiveSection] = useState<'reports' | 'verification' | 'users'>('reports');
 
   const load = useCallback(async () => {
     if (!isSupabaseConfigured || !profile?.is_admin) { setLoading(false); return; }
@@ -73,23 +68,6 @@ export default function AdminScreen() {
     else setRequests((requestResult.data ?? []) as unknown as VerificationRequestRow[]);
     if (reportResult.error) setError((current) => current ?? 'Fila de denúncias indisponível. Aplique a migração de denúncias estruturadas.');
     else setReports((reportResult.data ?? []) as unknown as ProfileReportRow[]);
-    const [salesResult, liveResult, mastersResult, gatewayResult] = await Promise.all([
-      supabase.rpc('admin_sales_report'),
-      supabase.rpc('admin_live_summary'),
-      supabase.rpc('admin_list_admins'),
-      supabase.rpc('admin_get_payment_gateway'),
-    ]);
-    if (salesResult.error) setError('Relatório de vendas indisponível. Confirme a migração de administração.');
-    else setSalesReport(salesResult.data as unknown as AdminSalesReport);
-    if (liveResult.error) setError('Resumo de lives indisponível. Confirme a migração de lives.');
-    else setLiveSummary(liveResult.data as unknown as AdminLiveSummary);
-    if (mastersResult.error) setError('Lista de masters indisponível. Confirme a migração de administração.');
-    else setMasters((mastersResult.data ?? []) as unknown as AdminMaster[]);
-    if (gatewayResult.error) setError('Gateway de pagamento indisponível. Confirme a migração de administração.');
-    else setGateway((gatewayResult.data as unknown as PaymentGateway) ?? null);
-    const plansResult = await supabase.from('plans').select('id, name, price');
-    if (plansResult.error) setError('Lista de planos indisponível. Confirme a migração de assinaturas.');
-    else setPlans((plansResult.data ?? []) as Array<{ id: string; name: string; price: number }>);
     setLoading(false);
   }, [profile?.is_admin]);
 
@@ -173,37 +151,6 @@ export default function AdminScreen() {
     setBusyId(null);
   };
 
-  const setMasterFlag = async (userId: string, value: boolean, person?: Profile) => {
-    if (!isSupabaseConfigured) return;
-    setBusyId(userId); setError(null);
-    const { error: rpcError } = await supabase.rpc('admin_set_master', { p_user_id: userId, p_value: value });
-    if (rpcError) setError(rpcError.message);
-    else setMasters((current) => {
-      if (value && person && !current.some((m) => m.id === userId)) {
-        return [...current, { id: userId, username: person.username, display_name: person.display_name }];
-      }
-      return current.filter((m) => m.id !== userId);
-    });
-    setBusyId(null);
-  };
-
-  const saveGateway = async () => {
-    if (!isSupabaseConfigured || !gateway) return;
-    setBusyId('gateway'); setError(null);
-    const { error: rpcError } = await supabase.rpc('admin_update_payment_gateway', {
-      p_id: gateway.id,
-      p_site_name: gatewayForm.siteName.trim() || 'K',
-      p_support_email: gatewayForm.supportEmail.trim() || null,
-      p_checkout_url: gatewayForm.checkoutUrl.trim() || null,
-      p_is_enabled: gatewayForm.isEnabled,
-    });
-    if (rpcError) setError(rpcError.message);
-    else {
-      setGateway({ ...gateway, site_name: gatewayForm.siteName.trim() || gateway.site_name, support_email: gatewayForm.supportEmail.trim() || null, checkout_url: gatewayForm.checkoutUrl.trim() || null, is_enabled: gatewayForm.isEnabled });
-    }
-    setBusyId(null);
-  };
-
   if (!profile?.is_admin) {
     return <SafeAreaView style={styles.safe}><View style={styles.denied}><ShieldCheck size={34} color={colors.textMuted} /><Text style={styles.deniedTitle}>Acesso restrito</Text><Text style={styles.deniedText}>Este painel só abre para contas que receberam o papel de administradora no Supabase.</Text><Pressable onPress={() => router.back()} style={styles.backButton}><Text style={styles.backText}>Voltar</Text></Pressable></View></SafeAreaView>;
   }
@@ -230,9 +177,6 @@ export default function AdminScreen() {
             <View style={styles.statCard}><View style={[styles.statIcon, styles.statIconDanger]}><Flag size={17} color="#FDA4AF" /></View><Text style={styles.statValue}>{reports.reduce((count, report) => count + report.pending_count, 0)}</Text><Text style={styles.statLabel}>Denúncias pendentes</Text></View>
             <View style={styles.statCard}><View style={[styles.statIcon, styles.statIconPurple]}><BadgeCheck size={17} color="#D8B4FE" /></View><Text style={styles.statValue}>{requests.length}</Text><Text style={styles.statLabel}>Pedidos de selo</Text></View>
             <View style={styles.statCard}><View style={[styles.statIcon, styles.statIconNeutral]}><Users size={17} color="#D4D4D8" /></View><Text style={styles.statValue}>{results.length}</Text><Text style={styles.statLabel}>Contas encontradas</Text></View>
-            <View style={styles.statCard}><View style={[styles.statIcon, styles.statIconPurple]}><Crown size={17} color="#D8B4FE" /></View><Text style={styles.statValue}>{masters.length}</Text><Text style={styles.statLabel}>Masters</Text></View>
-            <View style={styles.statCard}><View style={[styles.statIcon, styles.statIconNeutral]}><Radio size={17} color="#A78BFA" /></View><Text style={styles.statValue}>{liveSummary?.live_count ?? 0}</Text><Text style={styles.statLabel}>Lives ao vivo</Text></View>
-            <View style={styles.statCard}><View style={[styles.statIcon, styles.statIconPurple]}><DollarSign size={17} color="#D8B4FE" /></View><Text style={styles.statValue}>{salesReport?.active_subscriptions ?? 0}</Text><Text style={styles.statLabel}>Assinaturas ativas</Text></View>
           </View>
 
           <View style={styles.sectionHeader}>
@@ -243,10 +187,6 @@ export default function AdminScreen() {
             <Pressable onPress={() => setActiveSection('reports')} style={[styles.sectionTab, activeSection === 'reports' && styles.sectionTabActive]}><Flag size={15} color={activeSection === 'reports' ? colors.white : colors.textMuted} /><Text style={[styles.sectionTabText, activeSection === 'reports' && styles.sectionTabTextActive]}>Denúncias <Text style={styles.tabCount}>{reports.length}</Text></Text></Pressable>
             <Pressable onPress={() => setActiveSection('verification')} style={[styles.sectionTab, activeSection === 'verification' && styles.sectionTabActive]}><BadgeCheck size={15} color={activeSection === 'verification' ? colors.white : colors.textMuted} /><Text style={[styles.sectionTabText, activeSection === 'verification' && styles.sectionTabTextActive]}>Verificação <Text style={styles.tabCount}>{requests.length}</Text></Text></Pressable>
             <Pressable onPress={() => setActiveSection('users')} style={[styles.sectionTab, activeSection === 'users' && styles.sectionTabActive]}><Users size={15} color={activeSection === 'users' ? colors.white : colors.textMuted} /><Text style={[styles.sectionTabText, activeSection === 'users' && styles.sectionTabTextActive]}>Usuários</Text></Pressable>
-            <Pressable onPress={() => setActiveSection('sales')} style={[styles.sectionTab, activeSection === 'sales' && styles.sectionTabActive]}><DollarSign size={15} color={activeSection === 'sales' ? colors.white : colors.textMuted} /><Text style={[styles.sectionTabText, activeSection === 'sales' && styles.sectionTabTextActive]}>Vendas</Text></Pressable>
-            <Pressable onPress={() => setActiveSection('live')} style={[styles.sectionTab, activeSection === 'live' && styles.sectionTabActive]}><Radio size={15} color={activeSection === 'live' ? colors.white : colors.textMuted} /><Text style={[styles.sectionTabText, activeSection === 'live' && styles.sectionTabTextActive]}>Lives</Text></Pressable>
-            <Pressable onPress={() => setActiveSection('masters')} style={[styles.sectionTab, activeSection === 'masters' && styles.sectionTabActive]}><Crown size={15} color={activeSection === 'masters' ? colors.white : colors.textMuted} /><Text style={[styles.sectionTabText, activeSection === 'masters' && styles.sectionTabTextActive]}>Masters</Text></Pressable>
-            <Pressable onPress={() => setActiveSection('gateway')} style={[styles.sectionTab, activeSection === 'gateway' && styles.sectionTabActive]}><CreditCard size={15} color={activeSection === 'gateway' ? colors.white : colors.textMuted} /><Text style={[styles.sectionTabText, activeSection === 'gateway' && styles.sectionTabTextActive]}>Gateway</Text></Pressable>
           </ScrollView>
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -281,64 +221,9 @@ export default function AdminScreen() {
           <View style={styles.searchRow}><TextInput value={query} onChangeText={setQuery} onSubmitEditing={() => void search()} placeholder="Buscar @usuário" placeholderTextColor={colors.textMuted} style={styles.searchInput} autoCapitalize="none"/><Pressable onPress={() => void search()} style={styles.searchButton}><Search size={19} color={colors.white}/></Pressable></View>
           {results.map((person) => {
             const isBanned = bannedIds.has(person.id);
-            return <View key={person.id} style={styles.userRow}><View style={styles.personCopy}><View style={styles.nameRow}><Text style={styles.name}>{person.display_name}</Text>{person.is_verified ? <BadgeCheck size={16} color={colors.accent} fill={colors.accentSoft} /> : null}</View><Text style={styles.username}>@{person.username}</Text></View>{!person.is_admin ? <Pressable disabled={busyId === person.id} onPress={() => void setMasterFlag(person.id, true, person)} style={[styles.banButton, styles.unbanButton]}><Crown size={15} color={colors.white}/><Text style={styles.actionText}>Master</Text></Pressable> : null}<Pressable disabled={busyId === person.id} onPress={() => void toggleVerified(person.id, !person.is_verified)} style={[styles.verifyButton, person.is_verified && styles.verifyButtonOn]}><BadgeCheck size={15} color={colors.white}/><Text style={styles.actionText}>{person.is_verified ? 'Tirar selo' : 'Dar selo'}</Text></Pressable><Pressable disabled={busyId === person.id} onPress={() => void toggleBan(person.id)} style={[styles.banButton, isBanned && styles.unbanButton]}>{isBanned ? <Check size={15} color={colors.white}/> : <Ban size={15} color={colors.white}/>}<Text style={styles.actionText}>{isBanned ? 'Desbanir' : 'Banir'}</Text></Pressable></View>;
+            return <View key={person.id} style={styles.userRow}><View style={styles.personCopy}><View style={styles.nameRow}><Text style={styles.name}>{person.display_name}</Text>{person.is_verified ? <VerifiedBadge size={16} /> : null}</View><Text style={styles.username}>@{person.username}</Text></View><Pressable disabled={busyId === person.id} onPress={() => void toggleVerified(person.id, !person.is_verified)} style={[styles.verifyButton, person.is_verified && styles.verifyButtonOn]}><BadgeCheck size={15} color={colors.white}/><Text style={styles.actionText}>{person.is_verified ? 'Tirar selo' : 'Dar selo'}</Text></Pressable><Pressable disabled={busyId === person.id} onPress={() => void toggleBan(person.id)} style={[styles.banButton, isBanned && styles.unbanButton]}>{isBanned ? <Check size={15} color={colors.white}/> : <Ban size={15} color={colors.white}/>}<Text style={styles.actionText}>{isBanned ? 'Desbanir' : 'Banir'}</Text></Pressable></View>;
           })}
           {results.length === 0 && query.trim() ? <View style={styles.emptyCard}><Text style={styles.emptyTitle}>Nenhuma conta encontrada</Text><Text style={styles.empty}>Confira o nome digitado e tente novamente.</Text></View> : null}
-          </View> : null}
-
-          {activeSection === 'sales' ? <View style={styles.sectionBody}>
-          <View style={styles.listHeading}><Text style={styles.listTitle}>Vendas</Text><Text style={styles.listSubtitle}>Assinaturas ativas, por plano e receita.</Text></View>
-          {!salesReport ? <View style={styles.emptyCard}><View style={styles.emptyIcon}><DollarSign size={21} color={colors.accent} /></View><Text style={styles.emptyTitle}>Sem dados</Text><Text style={styles.empty}>Confirme as migrações de assinaturas.</Text></View> : (
-            <View style={styles.requestCard}>
-              <Text style={styles.requestMessage}>Total de assinaturas: {salesReport.total_subscriptions}</Text>
-              <Text style={styles.requestMessage}>Assinaturas ativas: {salesReport.active_subscriptions}</Text>
-              <Text style={styles.requestMessage}>Receita ativa: R$ {(salesReport.total_revenue ?? 0).toFixed(2)}</Text>
-              {Object.keys(salesReport.active_by_plan ?? {}).map((planId) => { const count = (salesReport?.active_by_plan ?? {})[planId] ?? 0; const plan = plans.find((item) => item.id === planId); return <Text key={planId} style={styles.requestMessage}>{plan ? `${plan.name} (${plan.price})` : planId}: {count}</Text>; })}
-            </View>
-          )}
-          </View> : null}
-
-          {activeSection === 'live' ? <View style={styles.sectionBody}>
-          <View style={styles.listHeading}><Text style={styles.listTitle}>Lives ao vivo</Text><Text style={styles.listSubtitle}>Contagem real de lives e participantes.</Text></View>
-          {!liveSummary ? <View style={styles.emptyCard}><View style={styles.emptyIcon}><Radio size={21} color={colors.accent} /></View><Text style={styles.emptyTitle}>Sem dados</Text><Text style={styles.empty}>Confirme a migração de lives.</Text></View> : (
-            <View style={styles.requestCard}>
-              <Text style={styles.requestMessage}>Lives ao vivo: {liveSummary.live_count}</Text>
-              <Text style={styles.requestMessage}>Participantes ativos: {liveSummary.participant_count}</Text>
-            </View>
-          )}
-          </View> : null}
-
-          {activeSection === 'masters' ? <View style={styles.sectionBody}>
-          <View style={styles.listHeading}><Text style={styles.listTitle}>Masters</Text><Text style={styles.listSubtitle}>Contas com papel de administração.</Text></View>
-          {masters.length ? masters.map((m) => (
-            <View key={m.id} style={styles.requestCard}>
-              <View style={styles.personRow}><View style={styles.avatarFallback}><Text style={styles.avatarInitial}>{m.username?.[0]?.toUpperCase() ?? '?'}</Text></View><View style={styles.personCopy}><Text style={styles.name}>{m.display_name}</Text><Text style={styles.username}>@{m.username}</Text></View></View>
-              <View style={styles.actions}><Pressable disabled={busyId === m.id} onPress={() => void setMasterFlag(m.id, false)} style={[styles.actionButton, styles.reject]}><X size={16} color={colors.white} /><Text style={styles.actionText}>Revogar master</Text></Pressable></View>
-            </View>
-          )) : <View style={styles.emptyCard}><View style={styles.emptyIcon}><Crown size={21} color={colors.accent} /></View><Text style={styles.emptyTitle}>Nenhum master</Text><Text style={styles.empty}>Não há contas com papel de administração.</Text></View>}
-          </View> : null}
-
-          {activeSection === 'gateway' ? <View style={styles.sectionBody}>
-          <View style={styles.listHeading}><Text style={styles.listTitle}>Gateway Paradise Pay</Text><Text style={styles.listSubtitle}>Configuração PIX e checkout com a identidade do site.</Text></View>
-          {!gateway ? <View style={styles.emptyCard}><View style={styles.emptyIcon}><CreditCard size={21} color={colors.accent} /></View><Text style={styles.emptyTitle}>Sem gateway</Text><Text style={styles.empty}>Configure o gateway Paradise Pay no Supabase.</Text></View> : (
-            <View style={styles.requestCard}>
-              <Text style={styles.requestMessage}>Provider: {gateway.provider}</Text>
-              <Text style={styles.requestMessage}>Método: {gateway.method}</Text>
-              <Text style={styles.requestMessage}>Habilitado: {gateway.is_enabled ? 'Sim' : 'Não'}</Text>
-              <Text style={styles.requestMessage}>Identidade do site: {gateway.site_name}</Text>
-              {gateway.support_email ? <Text style={styles.requestMessage}>Suporte: {gateway.support_email}</Text> : null}
-              {gateway.checkout_url ? <Text style={styles.requestMessage}>Checkout: {gateway.checkout_url}</Text> : null}
-            </View>
-          )}
-          {gateway ? (
-            <View style={styles.listHeading}><Text style={styles.listTitle}>Editar gateway</Text><Text style={styles.listSubtitle}>Atualiza a identidade do site, e-mail de suporte e URL de checkout (PIX).</Text></View>
-            <View style={styles.searchRow}>
-              <TextInput value={gatewayForm.siteName} onChangeText={(value) => setGatewayForm((current) => ({ ...current, siteName: value }))} placeholder="Nome do site" placeholderTextColor={colors.textMuted} style={styles.searchInput} />
-              <TextInput value={gatewayForm.supportEmail} onChangeText={(value) => setGatewayForm((current) => ({ ...current, supportEmail: value }))} placeholder="E-mail de suporte" placeholderTextColor={colors.textMuted} style={styles.searchInput} />
-              <TextInput value={gatewayForm.checkoutUrl} onChangeText={(value) => setGatewayForm((current) => ({ ...current, checkoutUrl: value }))} placeholder="URL do checkout" placeholderTextColor={colors.textMuted} style={styles.searchInput} />
-            </View>
-            <View style={styles.actions}><Pressable onPress={() => void saveGateway()} style={[styles.actionButton, styles.approve]}><Check size={16} color={colors.white} /><Text style={styles.actionText}>Salvar gateway</Text></Pressable></View>
-          ) : null}
           </View> : null}
         </ScrollView>
       </View>

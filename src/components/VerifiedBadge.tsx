@@ -1,15 +1,37 @@
 import React from 'react';
-import Svg, { Path, Polygon } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
+import { colors } from '@/src/theme/tokens';
 
-/** Selo exclusivo do K: cristal roxo com confirmação branca. */
-export function VerifiedBadge({ size = 18 }: { size?: number }) {
+// Selo "ondulado" (8 pontas suaves), igual ao do Instagram, em roxo sólido com o V branco.
+function buildSealPath(): string {
+  const points = 16;
+  const outer = 11.4;
+  const inner = 9.7;
+  const coords = Array.from({ length: points }, (_, index) => {
+    const angle = (Math.PI * 2 * index) / points - Math.PI / 2;
+    const radius = index % 2 === 0 ? outer : inner;
+    return [12 + radius * Math.cos(angle), 12 + radius * Math.sin(angle)] as const;
+  });
+  const mid = (a: readonly [number, number], b: readonly [number, number]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as const;
+  let d = '';
+  coords.forEach((point, index) => {
+    const next = coords[(index + 1) % points];
+    const start = mid(coords[(index + points - 1) % points], point);
+    const end = mid(point, next);
+    d += index === 0 ? `M${start[0].toFixed(2)} ${start[1].toFixed(2)}` : '';
+    d += ` Q${point[0].toFixed(2)} ${point[1].toFixed(2)} ${end[0].toFixed(2)} ${end[1].toFixed(2)}`;
+  });
+  return `${d} Z`;
+}
+
+const SEAL_PATH = buildSealPath();
+
+/** Selo de verificado do K: roxo sólido com um V branco no meio. Vai sempre ao lado do @usuário. */
+export function VerifiedBadge({ size = 16 }: { size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" accessibilityLabel="Conta verificada">
-      <Polygon
-        points="12,0.8 15.1,3 19,2.8 20.1,6.5 23,9.1 21.8,12.8 22.4,16.6 18.8,18.2 16.6,21.4 12.8,20.9 9.2,23 6.5,20.1 2.8,19 3,15.1 0.8,12 3,8.9 2.8,5 6.5,3.9 9.2,0.8"
-        fill="#8B5CF6"
-      />
-      <Path d="M6.8 12.1l3.3 3.2 7.1-7" fill="none" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d={SEAL_PATH} fill={colors.accent} />
+      <Path d="M7.6 12.4l3 3 5.9-6.2" fill="none" stroke="#FFFFFF" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 }

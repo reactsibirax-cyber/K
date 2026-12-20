@@ -62,7 +62,7 @@ function ClipPlayer({ uri, active, muted }: { uri: string; active: boolean; mute
     <Pressable style={StyleSheet.absoluteFill} onPress={() => setUserPaused((value) => !value)} accessibilityRole="button" accessibilityLabel={userPaused ? 'Continuar vídeo' : 'Pausar vídeo'}>
       <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />
       {userPaused && active ? (
-        <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
+        <View pointerEvents="none" style={{ ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' }}>
           <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' }}>
             <Play size={32} color={colors.white} fill={colors.white} />
           </View>

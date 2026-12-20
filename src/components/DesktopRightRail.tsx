@@ -1,3 +1,4 @@
+import { VerifiedBadge } from '@/src/components/VerifiedBadge';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -37,7 +38,7 @@ export function DesktopRightRail() {
             <Avatar uri={profile.avatar_url} name={profile.display_name ?? profile.username} size={48} ring="none" />
           </Pressable>
           <View style={styles.meCopy}>
-            <Text style={styles.username} numberOfLines={1}>{profile.username}</Text>
+            <View style={styles.userRow}><Text style={styles.username} numberOfLines={1}>{profile.username}</Text>{profile.is_verified ? <VerifiedBadge size={13} /> : null}</View>
             <Text style={styles.name} numberOfLines={1}>{profile.display_name}</Text>
           </View>
           <Pressable onPress={() => void signOut()} accessibilityRole="button"><Text style={styles.link}>Trocar</Text></Pressable>
@@ -58,7 +59,7 @@ export function DesktopRightRail() {
                   <Avatar uri={person.avatar_url} name={person.display_name ?? person.username} size={44} ring="none" />
                 </Pressable>
                 <View style={styles.meCopy}>
-                  <Text style={styles.username} numberOfLines={1}>{person.username}</Text>
+                  <View style={styles.userRow}><Text style={styles.username} numberOfLines={1}>{person.username}</Text>{person.is_verified ? <VerifiedBadge size={13} /> : null}</View>
                   <Text style={styles.name} numberOfLines={1}>{person.display_name}</Text>
                 </View>
                 <Pressable disabled={isFollowed} onPress={() => void follow(person)} accessibilityRole="button">
@@ -79,6 +80,7 @@ const styles = StyleSheet.create({
   root: { width: 320, paddingTop: spacing.xl, gap: spacing.md },
   me: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   meCopy: { flex: 1 },
+  userRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   username: { color: colors.textPrimary, fontSize: typography.fontSize.sm, fontWeight: typography.fontWeight.semibold },
   name: { color: colors.textMuted, fontSize: typography.fontSize.sm },
   link: { color: colors.accentBright, fontSize: typography.fontSize.xs, fontWeight: typography.fontWeight.bold },

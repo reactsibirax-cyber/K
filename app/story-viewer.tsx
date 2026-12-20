@@ -1,8 +1,9 @@
 import { LikeBurst } from '@/src/components/LikeBurst';
+import { VerifiedBadge } from '@/src/components/VerifiedBadge';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { ChevronLeft, ChevronRight, Eye, Heart, MessageCircle, Send, Star, Trash2, X } from 'lucide-react-native';
+import { BookmarkPlus, ChevronLeft, ChevronRight, Eye, Heart, MessageCircle, Send, Star, Trash2, X } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -20,6 +21,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { highlightService, type Highlight } from '@/src/services/highlightService';
 import { socialService } from '@/src/services/socialService';
 import { chatService } from '@/src/services/chatService';
 import { useAuth } from '@/src/context/AuthContext';
@@ -90,6 +92,11 @@ export default function StoryViewerScreen() {
   const [stageWidth, setStageWidth] = useState(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [highlightOpen, setHighlightOpen] = useState(false);
+  const [myHighlights, setMyHighlights] = useState<Highlight[]>([]);
+  const [newHighlightTitle, setNewHighlightTitle] = useState('');
+  const [savingHighlight, setSavingHighlight] = useState(false);
+  const [highlightMessage, setHighlightMessage] = useState<string | null>(null);
 
   const [progressAnim] = useState(() => new Animated.Value(0));
   const progressValueRef = useRef(0);
@@ -282,7 +289,7 @@ export default function StoryViewerScreen() {
 
   // Anima barra de progresso do story atual
   useEffect(() => {
-    if (!currentStory || isPaused || confirmDelete) return;
+    if (!currentStory || isPaused || confirmDelete || highlightOpen) return;
 
     const totalDuration =
       currentMediaType === 'video'
@@ -306,7 +313,7 @@ export default function StoryViewerScreen() {
     return () => {
       animation.stop();
     };
-  }, [confirmDelete, currentStory, currentMediaType, goNext, isPaused, progressAnim]);
+  }, [confirmDelete, currentStory, currentMediaType, goNext, highlightOpen, isPaused, progressAnim]);
 
   const screenWidth = useMemo(() => Dimensions.get('window').width, []);
 
@@ -335,6 +342,30 @@ export default function StoryViewerScreen() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [confirmDelete, goNext, goPrev, handleClose]);
+
+  const openHighlightPicker = useCallback(async () => {
+    setHighlightMessage(null);
+    setNewHighlightTitle('');
+    setHighlightOpen(true);
+    if (profile?.id) {
+      try { setMyHighlights(await highlightService.listForUser(profile.id)); } catch { setMyHighlights([]); }
+    }
+  }, [profile?.id]);
+
+  const saveToHighlight = useCallback(async (highlightId?: string) => {
+    if (!currentStory || savingHighlight) return;
+    setSavingHighlight(true);
+    setHighlightMessage(null);
+    try {
+      await highlightService.addStory({ story: currentStory, highlightId, newTitle: newHighlightTitle });
+      setHighlightMessage('Adicionado aos destaques!');
+      setTimeout(() => setHighlightOpen(false), 900);
+    } catch (error) {
+      setHighlightMessage(error instanceof Error ? error.message : 'Não foi possível destacar este story.');
+    } finally {
+      setSavingHighlight(false);
+    }
+  }, [currentStory, newHighlightTitle, savingHighlight]);
 
   const handleDeleteStory = useCallback(async () => {
     if (!currentStory || deleting) return;
@@ -492,7 +523,16 @@ export default function StoryViewerScreen() {
 
         {/* Cabeçalho do autor */}
         <View style={styles.headerRow}>
-          <View style={styles.authorInfo}>
+          <Pressable
+            style={styles.authorInfo}
+            onPress={() => {
+              const authorId = currentGroup.author?.id ?? currentStory.user_id;
+              if (!authorId) return;
+              router.push((authorId === profile?.id ? '/(tabs)/profile' : `/user/${authorId}`) as never);
+            }}
+            accessibilityRole="link"
+            accessibilityLabel={`Abrir o perfil de ${currentGroup.author?.username ?? 'usuário'}`}
+          >
             <View style={styles.authorAvatarWrapper}>
               {currentGroup.author?.avatar_url ? (
                 <Image
@@ -514,6 +554,7 @@ export default function StoryViewerScreen() {
                 <Text style={styles.authorUsername} numberOfLines={1}>
                   {currentGroup.author?.username ?? 'usuário'}
                 </Text>
+                {currentGroup.author?.is_verified ? <VerifiedBadge size={14} /> : null}
                 <Text style={styles.timestamp}>
                   {formatRelativeTime(currentStory.created_at)}
                 </Text>
@@ -526,9 +567,20 @@ export default function StoryViewerScreen() {
                 </View>
               )}
             </View>
-          </View>
+          </Pressable>
 
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          {isOwnStory ? (
+            <Pressable
+              onPress={() => void openHighlightPicker()}
+              style={styles.closeButton}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel="Adicionar aos destaques"
+            >
+              <BookmarkPlus size={20} color={colors.white} />
+            </Pressable>
+          ) : null}
           {isOwnStory ? (
             <Pressable
               onPress={() => setConfirmDelete(true)}
@@ -565,6 +617,33 @@ export default function StoryViewerScreen() {
             <ChevronRight size={22} color={colors.white} />
           </Pressable>
         </>
+      ) : null}
+
+      {highlightOpen ? (
+        <View style={styles.confirmBackdrop}>
+          <View style={styles.confirmCard}>
+            <Text style={styles.confirmTitle}>Adicionar aos destaques</Text>
+            <Text style={styles.confirmText}>O story fica guardado no seu perfil e não some em 24 horas.</Text>
+            {myHighlights.map((item) => (
+              <Pressable key={item.id} disabled={savingHighlight} onPress={() => void saveToHighlight(item.id)} style={styles.confirmCancel} accessibilityRole="button">
+                <Text style={styles.confirmCancelText}>{item.title}</Text>
+              </Pressable>
+            ))}
+            <TextInput
+              value={newHighlightTitle}
+              onChangeText={setNewHighlightTitle}
+              placeholder="Novo destaque (nome)"
+              placeholderTextColor={colors.textMuted}
+              maxLength={30}
+              style={styles.highlightInput}
+            />
+            <Pressable disabled={savingHighlight || !newHighlightTitle.trim()} onPress={() => void saveToHighlight()} style={[styles.confirmDanger, { backgroundColor: colors.accent }, (!newHighlightTitle.trim() || savingHighlight) && { opacity: 0.5 }]} accessibilityRole="button">
+              <Text style={styles.confirmDangerText}>{savingHighlight ? 'Salvando…' : 'Criar e adicionar'}</Text>
+            </Pressable>
+            {highlightMessage ? <Text style={styles.confirmText}>{highlightMessage}</Text> : null}
+            <Pressable onPress={() => setHighlightOpen(false)} style={styles.confirmCancel} accessibilityRole="button"><Text style={styles.confirmCancelText}>Fechar</Text></Pressable>
+          </View>
+        </View>
       ) : null}
 
       {confirmDelete ? (
@@ -811,8 +890,9 @@ const styles = StyleSheet.create({
   navArrow: { position: 'absolute', top: '50%', width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center', zIndex: 5 },
   navArrowLeft: { left: 10 },
   navArrowRight: { right: 10 },
-  confirmBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center', zIndex: 20, padding: spacing.lg },
+  confirmBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center', zIndex: 20, padding: spacing.lg },
   confirmCard: { width: '100%', maxWidth: 320, backgroundColor: colors.surfaceElevated, borderRadius: 18, padding: spacing.lg, gap: spacing.sm },
+  highlightInput: { height: 44, borderRadius: radius.full, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.md, color: colors.textPrimary, backgroundColor: colors.surface },
   confirmTitle: { color: colors.textPrimary, fontSize: typography.fontSize.lg, fontWeight: typography.fontWeight.bold, textAlign: 'center' },
   confirmText: { color: colors.textSecondary, fontSize: typography.fontSize.sm, textAlign: 'center', marginBottom: spacing.sm },
   confirmDanger: { height: 46, borderRadius: radius.full, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center' },

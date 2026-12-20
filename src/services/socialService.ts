@@ -164,9 +164,11 @@ export const socialService = {
       ...(blockedByMe.data ?? []).map((row) => row.blocked_id as string),
       ...(blockedMe.data ?? []).map((row) => row.blocker_id as string),
     ]);
-    const eligibleIds = (following.data ?? [])
-      .map((row) => row.following_id as string)
-      .filter((id) => followerIds.has(id) && !alreadyAdded.has(id) && !blockedIds.has(id));
+    // Sugestões: quem você segue ou quem segue você. Qualquer outra pessoa pode ser achada pela busca.
+    const eligibleIds = Array.from(new Set([
+      ...(following.data ?? []).map((row) => row.following_id as string),
+      ...followerIds,
+    ])).filter((id) => !alreadyAdded.has(id) && !blockedIds.has(id));
     if (eligibleIds.length === 0) return [];
 
     const { data, error } = await supabase.from('profiles').select('*').in('id', eligibleIds).order('display_name');
@@ -284,7 +286,7 @@ export const socialService = {
     if (friendId === user.id) return;
 
     const { error } = await supabase.rpc('add_mutual_close_friend', { target_user_id: friendId });
-    assertNoError(error, 'Não foi possível adicionar: é necessário seguir e ser seguido por esta pessoa.');
+    assertNoError(error, 'Não foi possível adicionar esta pessoa aos Melhores Amigos.');
   },
 
   async removeCloseFriend(friendId: string): Promise<void> {

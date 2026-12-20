@@ -183,6 +183,7 @@ export interface Conversation {
   participant_two?: Profile;
   other_participant?: Profile;
   unread_count?: number;
+  disappear_after_seconds?: number | null;
 }
 
 export interface DirectMessage {
@@ -192,6 +193,8 @@ export interface DirectMessage {
   content: string | null;
   media_url: string | null;
   media_type: MediaType | null;
+  sticker?: string | null;
+  expires_at?: string | null;
   read_at: string | null;
   created_at: string;
   sender?: Profile;
@@ -342,64 +345,6 @@ export interface ProfileBanner {
   muted: boolean;
   style: Record<string, unknown> | null;
   created_at: string;
-}
-
-// ----------------------------------------------------------------------------
-// Admin growth: masters, vendas, lives ao vivo, gateway Paradise Pay (PIX),
-// super fans e stickers de criador
-// ----------------------------------------------------------------------------
-export interface PaymentGateway {
-  id: string;
-  provider: string;
-  method: 'pix' | 'card' | 'crypto';
-  is_enabled: boolean;
-  site_name: string;
-  support_email: string | null;
-  checkout_url: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface CreatorSticker {
-  id: string;
-  creator_id: string;
-  name: string;
-  icon_url: string | null;
-  created_at: string;
-}
-
-export interface SuperFan {
-  id: string;
-  creator_id: string;
-  fan_id: string;
-  created_at: string;
-}
-
-export interface SuperFanContent {
-  id: string;
-  creator_id: string;
-  fan_id: string;
-  media_url: string;
-  media_type: 'image' | 'video';
-  created_at: string;
-}
-
-export interface AdminMaster {
-  id: string;
-  username: string;
-  display_name: string;
-}
-
-export interface AdminSalesReport {
-  total_subscriptions: number;
-  active_subscriptions: number;
-  active_by_plan: Record<string, number>;
-  total_revenue: number;
-}
-
-export interface AdminLiveSummary {
-  live_count: number;
-  participant_count: number;
 }
 
 // ----------------------------------------------------------------------------

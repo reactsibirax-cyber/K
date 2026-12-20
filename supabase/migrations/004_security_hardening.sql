@@ -110,7 +110,6 @@ GRANT UPDATE (username, display_name, avatar_url, bio, website)
   ON public.profiles TO authenticated;
 DROP POLICY IF EXISTS "profiles_select_authenticated" ON public.profiles;
 DROP POLICY IF EXISTS "profiles_select_all_authenticated" ON public.profiles;
-DROP POLICY IF EXISTS "profiles_select_visible_authenticated" ON public.profiles;
 CREATE POLICY "profiles_select_visible_authenticated"
   ON public.profiles FOR SELECT TO authenticated
   USING (id = (SELECT auth.uid()) OR NOT EXISTS (
@@ -122,7 +121,6 @@ CREATE POLICY "profiles_select_visible_authenticated"
 -- archive, block, existing Close Friends, and private-community rules to all formats.
 DROP POLICY IF EXISTS "posts_select_visible" ON public.posts;
 DROP POLICY IF EXISTS "posts_select_all_types" ON public.posts;
-DROP POLICY IF EXISTS "posts_select_visible_all_formats" ON public.posts;
 CREATE POLICY "posts_select_visible_all_formats"
   ON public.posts FOR SELECT TO authenticated
   USING (user_id = (SELECT auth.uid()) OR (
@@ -174,11 +172,9 @@ CREATE TRIGGER trg_story_only_close_friends_posts
 -- Community visibility and membership: self-join only for public communities;
 -- private membership and moderator roles require an owner/moderator/admin.
 DROP POLICY IF EXISTS "new_tables_select_authenticated" ON public.communities;
-DROP POLICY IF EXISTS "communities_select_accessible" ON public.communities;
 CREATE POLICY "communities_select_accessible" ON public.communities FOR SELECT TO authenticated
   USING (public.can_access_community(id));
 DROP POLICY IF EXISTS "new_tables_insert_own" ON public.communities;
-DROP POLICY IF EXISTS "communities_insert_own" ON public.communities;
 CREATE POLICY "communities_insert_own" ON public.communities FOR INSERT TO authenticated
   WITH CHECK (owner_id = (SELECT auth.uid()));
 DROP POLICY IF EXISTS "communities_update_managers" ON public.communities;
@@ -187,16 +183,13 @@ CREATE POLICY "communities_update_owner_or_admin" ON public.communities FOR UPDA
   USING (owner_id = (SELECT auth.uid()) OR public.is_k_admin())
   WITH CHECK (owner_id = (SELECT auth.uid()) OR public.is_k_admin());
 DROP POLICY IF EXISTS "communities_delete_owner_or_admin" ON public.communities;
-DROP POLICY IF EXISTS "communities_delete_owner_or_admin" ON public.community_members;
 CREATE POLICY "communities_delete_owner_or_admin" ON public.communities FOR DELETE TO authenticated
   USING (owner_id = (SELECT auth.uid()) OR public.is_k_admin());
 
 DROP POLICY IF EXISTS "new_tables_select_authenticated" ON public.community_members;
-DROP POLICY IF EXISTS "community_members_select_accessible" ON public.community_members;
 CREATE POLICY "community_members_select_accessible" ON public.community_members FOR SELECT TO authenticated
   USING (public.can_access_community(community_id));
 DROP POLICY IF EXISTS "new_tables_insert_own" ON public.community_members;
-DROP POLICY IF EXISTS "community_members_insert_authorized" ON public.community_members;
 CREATE POLICY "community_members_insert_authorized" ON public.community_members FOR INSERT TO authenticated
   WITH CHECK ((user_id = (SELECT auth.uid()) AND role = 'member'
       AND public.can_join_public_community(community_id))
@@ -215,11 +208,9 @@ ALTER TABLE public.radar_preferences ALTER COLUMN nearby_opt_in SET DEFAULT fals
 -- to a safe state. Users may opt in again explicitly after the new flow is available.
 UPDATE public.radar_preferences SET location_opt_out = true, nearby_opt_in = false;
 DROP POLICY IF EXISTS "new_tables_select_authenticated" ON public.radar_preferences;
-DROP POLICY IF EXISTS "radar_preferences_select_own" ON public.radar_preferences;
 CREATE POLICY "radar_preferences_select_own" ON public.radar_preferences FOR SELECT TO authenticated
   USING (user_id = (SELECT auth.uid()));
 DROP POLICY IF EXISTS "new_tables_insert_own" ON public.radar_preferences;
-DROP POLICY IF EXISTS "radar_preferences_insert_own" ON public.radar_preferences;
 CREATE POLICY "radar_preferences_insert_own" ON public.radar_preferences FOR INSERT TO authenticated
   WITH CHECK (user_id = (SELECT auth.uid()) AND (NOT nearby_opt_in OR NOT location_opt_out));
 DROP POLICY IF EXISTS "radar_preferences_update_own" ON public.radar_preferences;
@@ -227,15 +218,12 @@ CREATE POLICY "radar_preferences_update_own" ON public.radar_preferences FOR UPD
   USING (user_id = (SELECT auth.uid()))
   WITH CHECK (user_id = (SELECT auth.uid()) AND (NOT nearby_opt_in OR NOT location_opt_out));
 DROP POLICY IF EXISTS "radar_preferences_delete_own" ON public.radar_preferences;
-DROP POLICY IF EXISTS "radar_preferences_delete_own" ON public.user_interests;
 CREATE POLICY "radar_preferences_delete_own" ON public.radar_preferences FOR DELETE TO authenticated
   USING (user_id = (SELECT auth.uid()));
 DROP POLICY IF EXISTS "new_tables_select_authenticated" ON public.user_interests;
-DROP POLICY IF EXISTS "user_interests_select_own" ON public.user_interests;
 CREATE POLICY "user_interests_select_own" ON public.user_interests FOR SELECT TO authenticated
   USING (user_id = (SELECT auth.uid()));
 DROP POLICY IF EXISTS "new_tables_insert_own" ON public.user_interests;
-DROP POLICY IF EXISTS "user_interests_insert_own" ON public.user_interests;
 CREATE POLICY "user_interests_insert_own" ON public.user_interests FOR INSERT TO authenticated
   WITH CHECK (user_id = (SELECT auth.uid()));
 DROP POLICY IF EXISTS "user_interests_update_own" ON public.user_interests;
@@ -248,7 +236,6 @@ CREATE POLICY "user_interests_delete_own" ON public.user_interests FOR DELETE TO
 -- Submission is allowed; submitted reports are visible to admins only and immutable
 -- to clients, so a reporter cannot see another report or modify the audit record.
 DROP POLICY IF EXISTS "new_tables_select_authenticated" ON public.reports;
-DROP POLICY IF EXISTS "reports_select_admin_only" ON public.reports;
 CREATE POLICY "reports_select_admin_only" ON public.reports FOR SELECT TO authenticated
   USING (public.is_k_admin());
 DROP POLICY IF EXISTS "reports_insert_own" ON public.reports;
@@ -259,7 +246,6 @@ CREATE POLICY "reports_insert_own" ON public.reports FOR INSERT TO authenticated
 -- Close Friends is Stories-only. Adding someone requires a follow in both directions;
 -- the database remains authoritative even if a client bypasses the profile UI.
 DROP POLICY IF EXISTS "close_friends_insert_own" ON public.close_friends;
-DROP POLICY IF EXISTS "close_friends_insert_mutual_follow" ON public.close_friends;
 CREATE POLICY "close_friends_insert_mutual_follow" ON public.close_friends FOR INSERT TO authenticated
   WITH CHECK (user_id = (SELECT auth.uid())
     AND EXISTS (SELECT 1 FROM public.follows f
@@ -279,7 +265,6 @@ REVOKE INSERT (id, name, price, currency, cycle, is_kplus),
   UPDATE (id, name, price, currency, cycle, is_kplus)
   ON public.plans FROM PUBLIC, anon, authenticated;
 DROP POLICY IF EXISTS "new_tables_select_authenticated" ON public.subscriptions;
-DROP POLICY IF EXISTS "subscriptions_select_own" ON public.subscriptions;
 CREATE POLICY "subscriptions_select_own" ON public.subscriptions FOR SELECT TO authenticated
   USING (user_id = (SELECT auth.uid()));
 DROP POLICY IF EXISTS "new_tables_insert_own" ON public.subscriptions;
@@ -295,10 +280,8 @@ REVOKE INSERT (id, user_id, plan, status, current_period_end, verified_at, creat
 -- a DB-verified active K Plus entitlement can create or edit them. Owners can always
 -- clear their own decorations after expiration.
 DROP POLICY IF EXISTS "new_tables_select_authenticated" ON public.k_plus_effects;
-DROP POLICY IF EXISTS "k_plus_effects_select_authenticated" ON public.k_plus_effects;
 CREATE POLICY "k_plus_effects_select_authenticated" ON public.k_plus_effects FOR SELECT TO authenticated USING (true);
 DROP POLICY IF EXISTS "new_tables_insert_own" ON public.k_plus_effects;
-DROP POLICY IF EXISTS "k_plus_effects_insert_active" ON public.k_plus_effects;
 CREATE POLICY "k_plus_effects_insert_active" ON public.k_plus_effects FOR INSERT TO authenticated
   WITH CHECK (user_id = (SELECT auth.uid()) AND public.has_active_k_plus());
 DROP POLICY IF EXISTS "k_plus_effects_update_active" ON public.k_plus_effects;
@@ -306,15 +289,12 @@ CREATE POLICY "k_plus_effects_update_active" ON public.k_plus_effects FOR UPDATE
   USING (user_id = (SELECT auth.uid()) AND public.has_active_k_plus())
   WITH CHECK (user_id = (SELECT auth.uid()) AND public.has_active_k_plus());
 DROP POLICY IF EXISTS "k_plus_effects_delete_own" ON public.k_plus_effects;
-DROP POLICY IF EXISTS "k_plus_effects_delete_own" ON public.profile_banners;
 CREATE POLICY "k_plus_effects_delete_own" ON public.k_plus_effects FOR DELETE TO authenticated
   USING (user_id = (SELECT auth.uid()));
 
 DROP POLICY IF EXISTS "new_tables_select_authenticated" ON public.profile_banners;
-DROP POLICY IF EXISTS "profile_banners_select_authenticated" ON public.profile_banners;
 CREATE POLICY "profile_banners_select_authenticated" ON public.profile_banners FOR SELECT TO authenticated USING (true);
 DROP POLICY IF EXISTS "new_tables_insert_own" ON public.profile_banners;
-DROP POLICY IF EXISTS "profile_banners_insert_active" ON public.profile_banners;
 CREATE POLICY "profile_banners_insert_active" ON public.profile_banners FOR INSERT TO authenticated
   WITH CHECK (user_id = (SELECT auth.uid()) AND public.has_active_k_plus());
 DROP POLICY IF EXISTS "profile_banners_update_active" ON public.profile_banners;
@@ -322,7 +302,6 @@ CREATE POLICY "profile_banners_update_active" ON public.profile_banners FOR UPDA
   USING (user_id = (SELECT auth.uid()) AND public.has_active_k_plus())
   WITH CHECK (user_id = (SELECT auth.uid()) AND public.has_active_k_plus());
 DROP POLICY IF EXISTS "profile_banners_delete_own" ON public.profile_banners;
-DROP POLICY IF EXISTS "profile_banners_delete_own" ON public.add_mutual_close_friend;
 CREATE POLICY "profile_banners_delete_own" ON public.profile_banners FOR DELETE TO authenticated
   USING (user_id = (SELECT auth.uid()));
 
@@ -375,58 +354,46 @@ GRANT EXECUTE ON FUNCTION public.submit_profile_report(uuid, text) TO authentica
 
 -- Public social records must not reveal references to private/inaccessible posts.
 DROP POLICY IF EXISTS "new_tables_select_authenticated" ON public.post_threads;
-DROP POLICY IF EXISTS "post_threads_select_visible" ON public.post_threads;
 CREATE POLICY "post_threads_select_visible" ON public.post_threads FOR SELECT TO authenticated
   USING (EXISTS (SELECT 1 FROM public.posts p WHERE p.id = root_post_id)
      AND EXISTS (SELECT 1 FROM public.posts p WHERE p.id = child_post_id));
 DROP POLICY IF EXISTS "new_tables_insert_own" ON public.post_threads;
-DROP POLICY IF EXISTS "post_threads_insert_own" ON public.post_threads;
 CREATE POLICY "post_threads_insert_own" ON public.post_threads FOR INSERT TO authenticated
   WITH CHECK (position >= 0
     AND EXISTS (SELECT 1 FROM public.posts p WHERE p.id = root_post_id AND p.user_id = (SELECT auth.uid()))
     AND EXISTS (SELECT 1 FROM public.posts p WHERE p.id = child_post_id AND p.user_id = (SELECT auth.uid())));
 
 DROP POLICY IF EXISTS "new_tables_select_authenticated" ON public.post_citations;
-DROP POLICY IF EXISTS "post_citations_select_visible" ON public.post_citations;
 CREATE POLICY "post_citations_select_visible" ON public.post_citations FOR SELECT TO authenticated
   USING (EXISTS (SELECT 1 FROM public.posts p WHERE p.id = source_post_id)
      AND EXISTS (SELECT 1 FROM public.posts p WHERE p.id = quoted_post_id));
 DROP POLICY IF EXISTS "new_tables_insert_own" ON public.post_citations;
-DROP POLICY IF EXISTS "post_citations_insert_visible_quote" ON public.post_citations;
 CREATE POLICY "post_citations_insert_visible_quote" ON public.post_citations FOR INSERT TO authenticated
   WITH CHECK (user_id = (SELECT auth.uid())
     AND EXISTS (SELECT 1 FROM public.posts p WHERE p.id = source_post_id AND p.user_id = (SELECT auth.uid()))
     AND EXISTS (SELECT 1 FROM public.posts p WHERE p.id = quoted_post_id));
 
 DROP POLICY IF EXISTS "new_tables_select_authenticated" ON public.reposts;
-DROP POLICY IF EXISTS "reposts_select_visible" ON public.reposts;
 CREATE POLICY "reposts_select_visible" ON public.reposts FOR SELECT TO authenticated
   USING (EXISTS (SELECT 1 FROM public.posts p WHERE p.id = original_post_id));
 DROP POLICY IF EXISTS "new_tables_insert_own" ON public.reposts;
-DROP POLICY IF EXISTS "reposts_insert_visible" ON public.reposts;
 CREATE POLICY "reposts_insert_visible" ON public.reposts FOR INSERT TO authenticated
   WITH CHECK (user_id = (SELECT auth.uid())
     AND EXISTS (SELECT 1 FROM public.posts p WHERE p.id = original_post_id));
 DROP POLICY IF EXISTS "reposts_delete_own" ON public.reposts;
-DROP POLICY IF EXISTS "reposts_delete_own" ON public.polls;
 CREATE POLICY "reposts_delete_own" ON public.reposts FOR DELETE TO authenticated
   USING (user_id = (SELECT auth.uid()));
 
 DROP POLICY IF EXISTS "new_tables_select_authenticated" ON public.polls;
-DROP POLICY IF EXISTS "polls_select_visible" ON public.polls;
 CREATE POLICY "polls_select_visible" ON public.polls FOR SELECT TO authenticated
   USING (EXISTS (SELECT 1 FROM public.posts p WHERE p.id = post_id));
 DROP POLICY IF EXISTS "new_tables_insert_own" ON public.polls;
-DROP POLICY IF EXISTS "polls_insert_own_post" ON public.poll_votes;
-DROP POLICY IF EXISTS "polls_insert_own_post" ON public.polls;
 CREATE POLICY "polls_insert_own_post" ON public.polls FOR INSERT TO authenticated
   WITH CHECK (EXISTS (SELECT 1 FROM public.posts p WHERE p.id = post_id AND p.user_id = (SELECT auth.uid())));
 DROP POLICY IF EXISTS "new_tables_select_authenticated" ON public.poll_votes;
-DROP POLICY IF EXISTS "poll_votes_select_visible" ON public.poll_votes;
 CREATE POLICY "poll_votes_select_visible" ON public.poll_votes FOR SELECT TO authenticated
   USING (EXISTS (SELECT 1 FROM public.polls p WHERE p.id = poll_id));
 DROP POLICY IF EXISTS "new_tables_insert_own" ON public.poll_votes;
-DROP POLICY IF EXISTS "poll_votes_insert_visible" ON public.poll_votes;
 CREATE POLICY "poll_votes_insert_visible" ON public.poll_votes FOR INSERT TO authenticated
   WITH CHECK (user_id = (SELECT auth.uid()) AND option_index >= 0
     AND EXISTS (SELECT 1 FROM public.polls p WHERE p.id = poll_id));
@@ -437,6 +404,5 @@ CREATE POLICY "poll_votes_delete_own" ON public.poll_votes FOR DELETE TO authent
 -- Story metadata visibility does not automatically protect child rows. Inherit the
 -- parent Story's expiry, audience, block, and Close Friends checks for every media URL.
 DROP POLICY IF EXISTS "new_tables_select_authenticated" ON public.story_media;
-DROP POLICY IF EXISTS "story_media_select_visible_story" ON public.story_media;
 CREATE POLICY "story_media_select_visible_story" ON public.story_media FOR SELECT TO authenticated
   USING (EXISTS (SELECT 1 FROM public.stories s WHERE s.id = story_media.story_id));

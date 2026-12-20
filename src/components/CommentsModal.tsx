@@ -1,3 +1,5 @@
+import { MentionText } from '@/src/components/MentionText';
+import { VerifiedBadge } from '@/src/components/VerifiedBadge';
 import { Send, X } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -167,9 +169,10 @@ export function CommentsModal({
                         <Text style={styles.authorName}>
                           @{item.author?.username ?? 'usuario'}
                         </Text>
+                        {item.author?.is_verified ? <VerifiedBadge size={13} /> : null}
                         <Text style={styles.timeText}>{formatTimeAgo(item.created_at)}</Text>
                       </View>
-                      <Text style={styles.commentText}>{item.content}</Text>
+                      <Text style={styles.commentText}><MentionText text={item.content} /></Text>
                     </View>
                   </View>
                 )}

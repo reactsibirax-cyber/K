@@ -115,6 +115,7 @@ function RootNavigator() {
       <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="radar" options={{ headerShown: false }} />
+      <Stack.Screen name="highlight-viewer" options={{ headerShown: false, animation: 'fade' }} />
       <Stack.Screen name="communities" options={{ headerShown: false }} />
       <Stack.Screen name="community-admin" options={{ headerShown: false }} />
       <Stack.Screen name="user/[id]" options={{ headerShown: false }} />
@@ -188,5 +189,5 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
   gate: { flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
-  splash: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000000', alignItems: 'center', justifyContent: 'center', zIndex: 100 },
+  splash: { ...StyleSheet.absoluteFillObject, backgroundColor: '#000000', alignItems: 'center', justifyContent: 'center', zIndex: 100 },
 });

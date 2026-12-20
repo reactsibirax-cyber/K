@@ -138,20 +138,29 @@ export default function CreatePostScreen() {
     setError(null);
     setUploadProgress(0);
     try {
-      // Um vídeo sozinho vira K Clips: vai para a aba de vídeos, em loop, como um Reels.
-      if (selectedMedia.length === 1 && selectedMedia[0].mediaType === 'video') {
-        await shortsService.createVideo(selectedMedia[0].uri, caption, setUploadProgress);
-        setSelectedMedia([]);
-        setCaption('');
-        setLocation('');
-        router.replace('/(tabs)/clips');
-        return;
+      // Todo vídeo vira K Clips (aba de vídeos, em loop, como um Reels). Se a publicação
+      // também tiver fotos, as fotos seguem como publicação normal no feed.
+      let mediaToPost = selectedMedia;
+      const videoItems = selectedMedia.filter((item) => item.mediaType === 'video');
+      if (videoItems.length > 0) {
+        for (const video of videoItems) {
+          await shortsService.createVideo(video.uri, caption, setUploadProgress);
+        }
+        const photoItems = selectedMedia.filter((item) => item.mediaType !== 'video');
+        if (photoItems.length === 0) {
+          setSelectedMedia([]);
+          setCaption('');
+          setLocation('');
+          router.replace('/(tabs)/clips');
+          return;
+        }
+        mediaToPost = photoItems;
       }
 
       const uploadedMedia: CreatePostMediaInput[] = [];
 
-      for (let i = 0; i < selectedMedia.length; i += 1) {
-        const item = selectedMedia[i];
+      for (let i = 0; i < mediaToPost.length; i += 1) {
+        const item = mediaToPost[i];
         const publicUrl = await feedService.uploadMedia({
           uri: item.uri,
           bucket: 'media',

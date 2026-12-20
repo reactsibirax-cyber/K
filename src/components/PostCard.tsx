@@ -1,3 +1,4 @@
+import { MentionText } from '@/src/components/MentionText';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -24,8 +25,8 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { Avatar } from '@/src/components/Avatar';
 import { VerifiedBadge } from '@/src/components/VerifiedBadge';
+import { Avatar } from '@/src/components/Avatar';
 import { OwnPostActions } from '@/src/components/OwnPostActions';
 import { SocialFormatActions } from '@/src/components/SocialFormatActions';
 import { useAuth } from '@/src/context/AuthContext';
@@ -242,7 +243,9 @@ export function PostCard({ post, onToggleLike, onToggleBookmark, onOpenComments,
               <Text style={styles.username} numberOfLines={1}>
                 @{author?.username ?? 'usuario'}
               </Text>
-              {author?.is_verified ? <VerifiedBadge size={17} /> : null}
+              {author?.is_verified ? (
+                <VerifiedBadge size={15} />
+              ) : null}
               <Text style={styles.dot}>•</Text>
               <Text style={styles.timeText}>{formatTimeAgo(post.created_at)}</Text>
             </View>
@@ -387,7 +390,7 @@ export function PostCard({ post, onToggleLike, onToggleBookmark, onOpenComments,
             <Text style={styles.captionAuthor} onPress={goToAuthorProfile}>
               @{author?.username ?? 'usuario'}{' '}
             </Text>
-            {post.caption}
+            <MentionText text={post.caption} />
           </Text>
         ) : null}
 

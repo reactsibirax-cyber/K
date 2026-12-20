@@ -7,18 +7,15 @@ ALTER TABLE public.reports
   ADD COLUMN IF NOT EXISTS reviewed_at timestamptz;
 
 ALTER TABLE public.reports
-  DROP CONSTRAINT IF EXISTS reports_reason_category_check;
-ALTER TABLE public.reports
+  DROP CONSTRAINT IF EXISTS reports_reason_category_check,
   ADD CONSTRAINT reports_reason_category_check CHECK (
     reason_category IS NULL OR reason_category IN (
       'adult_content', 'pornography', 'minor_safety', 'bullying_harassment',
       'hate_speech_racism', 'violence_threats', 'scam_spam',
       'impersonation', 'self_harm_risk', 'other'
     )
-  );
-ALTER TABLE public.reports
-  DROP CONSTRAINT IF EXISTS reports_review_status_check;
-ALTER TABLE public.reports
+  ),
+  DROP CONSTRAINT IF EXISTS reports_review_status_check,
   ADD CONSTRAINT reports_review_status_check CHECK (
     review_status IN ('pending', 'actioned', 'dismissed')
   );
@@ -28,8 +25,7 @@ CREATE INDEX IF NOT EXISTS idx_reports_profile_pending_target
   WHERE target_type = 'profile' AND review_status = 'pending';
 
 ALTER TABLE public.admin_actions
-  DROP CONSTRAINT IF EXISTS admin_actions_action_check;
-ALTER TABLE public.admin_actions
+  DROP CONSTRAINT IF EXISTS admin_actions_action_check,
   ADD CONSTRAINT admin_actions_action_check CHECK (
     action IN (
       'ban', 'unban', 'verification_approved', 'verification_rejected',

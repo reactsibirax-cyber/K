@@ -7,7 +7,7 @@ import {
   Search,
   Star,
 } from 'lucide-react-native';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -19,19 +19,21 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useAuth } from '@/src/context/AuthContext';
 import { socialService } from '@/src/services/socialService';
 import { colors, layout, radius, spacing, typography } from '@/src/theme/tokens';
 import type { CloseFriend, Profile } from '@/src/types/database';
 import { getProfileInitials } from '@/src/utils/socialHelpers';
 
-const CAN_ADD_MUTUAL_CLOSE_FRIENDS = true; // A RPC/RLS da Etapa 1 valida a reciprocidade no servidor.
 
 export default function CloseFriendsScreen() {
   const router = useRouter();
 
   const [closeFriends, setCloseFriends] = useState<CloseFriend[]>([]);
   const [candidates, setCandidates] = useState<Profile[]>([]);
+  const { profile: me } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -63,6 +65,19 @@ export default function CloseFriendsScreen() {
     }, [loadData]),
   );
 
+  // Busca qualquer pessoa pelo @ ou nome, mesmo que vocês não se sigam.
+  useEffect(() => {
+    const term = searchQuery.trim().replace(/^@/, '');
+    if (term.length < 2) { setSearchResults([]); return; }
+    let active = true;
+    const timer = setTimeout(() => {
+      void socialService.searchProfiles(term).then((found) => {
+        if (active) setSearchResults(found.filter((person) => person.id !== me?.id).slice(0, 20));
+      }).catch(() => { if (active) setSearchResults([]); });
+    }, 250);
+    return () => { active = false; clearTimeout(timer); };
+  }, [me?.id, searchQuery]);
+
   const closeFriendIdSet = useMemo(
     () => new Set(closeFriends.map((cf) => cf.friend_id)),
     [closeFriends],
@@ -93,8 +108,12 @@ export default function CloseFriendsScreen() {
       }
     }
 
+    for (const person of searchResults) {
+      if (!map.has(person.id)) map.set(person.id, person);
+    }
+
     return Array.from(map.values());
-  }, [candidates, closeFriends, searchQuery]);
+  }, [candidates, closeFriends, searchQuery, searchResults]);
 
   const handleToggle = useCallback(
     async (profile: Profile) => {
@@ -169,7 +188,7 @@ export default function CloseFriendsScreen() {
           <Text style={styles.infoText}>
             Pessoas na sua lista veem seus Stories exclusivos com anel verde.
             Elas não são notificadas quando você adiciona ou remove.
-            Você só pode adicionar pessoas que seguem você e que você segue.
+            Você escolhe quem entra: pesquise por @ ou nome e adicione qualquer pessoa, mesmo que ela não te siga.
           </Text>
         </View>
 
@@ -213,7 +232,7 @@ export default function CloseFriendsScreen() {
             renderItem={({ item }) => {
               const isAdded = closeFriendIdSet.has(item.id);
               const isPending = pendingIds.has(item.id);
-              const isDisabled = isPending || (!isAdded && !CAN_ADD_MUTUAL_CLOSE_FRIENDS);
+              const isDisabled = isPending;
 
               return (
                 <View style={styles.userRow}>

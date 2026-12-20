@@ -1,7 +1,6 @@
 -- Selo roxo de verificado dado ou removido diretamente pela administração.
 ALTER TABLE public.admin_actions
-  DROP CONSTRAINT IF EXISTS admin_actions_action_check;
-ALTER TABLE public.admin_actions
+  DROP CONSTRAINT IF EXISTS admin_actions_action_check,
   ADD CONSTRAINT admin_actions_action_check CHECK (
     action IN (
       'ban', 'unban', 'verification_approved', 'verification_rejected',

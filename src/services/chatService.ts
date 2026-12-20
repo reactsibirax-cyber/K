@@ -23,6 +23,7 @@ export interface SendMessageParams {
   content?: string | null;
   mediaUrl?: string | null;
   mediaType?: MediaType | null;
+  sticker?: string | null;
 }
 
 const demoMessageListeners = new Map<string, Set<(msg: DirectMessage) => void>>();
@@ -135,6 +136,19 @@ export const chatService = {
     return normalizeConversation(created as Conversation, user.id);
   },
 
+  /** Prazo atual das mensagens temporárias da conversa (null = desligado). */
+  async getDisappearing(conversationId: string): Promise<number | null> {
+    if (!isSupabaseConfigured) return null;
+    const { data } = await supabase.from('conversations').select('disappear_after_seconds').eq('id', conversationId).maybeSingle();
+    return (data?.disappear_after_seconds as number | null | undefined) ?? null;
+  },
+
+  async setDisappearing(conversationId: string, seconds: number | null): Promise<void> {
+    if (!isSupabaseConfigured) return;
+    const { error } = await supabase.rpc('set_conversation_disappearing', { p_conversation_id: conversationId, p_seconds: seconds ?? 0 });
+    assertNoError(error, 'Não foi possível alterar as mensagens temporárias. Aplique a migração 024.');
+  },
+
   async getMessages(conversationId: string): Promise<DirectMessage[]> {
     if (!isSupabaseConfigured) {
       return demoMessages.filter((m) => m.conversation_id === conversationId);
@@ -155,9 +169,10 @@ export const chatService = {
     content = null,
     mediaUrl = null,
     mediaType = null,
+    sticker = null,
   }: SendMessageParams): Promise<DirectMessage> {
     const trimmedContent = content?.trim() || null;
-    if (!trimmedContent && !mediaUrl) {
+    if (!trimmedContent && !mediaUrl && !sticker) {
       throw new Error('A mensagem não pode estar vazia.');
     }
 
@@ -170,6 +185,7 @@ export const chatService = {
         content: trimmedContent,
         media_url: mediaUrl,
         media_type: mediaType,
+        sticker,
         read_at: null,
         created_at: nowIso,
         sender: demoProfiles[DEMO_CURRENT_USER_ID],
@@ -197,6 +213,7 @@ export const chatService = {
         content: trimmedContent,
         media_url: mediaUrl,
         media_type: mediaType,
+        sticker,
       })
       .select('*, sender:profiles!direct_messages_sender_id_fkey(*)')
       .single();

@@ -1,4 +1,7 @@
+import { EmojiStickerPanel } from '@/src/components/EmojiStickerPanel';
 import { GradientFill } from '@/src/components/GradientFill';
+import { StickerView } from '@/src/components/stickers';
+import { VerifiedBadge } from '@/src/components/VerifiedBadge';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -9,12 +12,15 @@ import {
   Send,
   ShieldAlert,
   ShieldOff,
+  Smile,
+  Timer,
 } from 'lucide-react-native';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -67,6 +73,10 @@ export default function ChatScreen() {
   const [blockedByOther, setBlockedByOther] = useState(false);
   const [blockActionPending, setBlockActionPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [disappearSeconds, setDisappearSeconds] = useState<number | null>(null);
+  const [timerSheetOpen, setTimerSheetOpen] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const listRef = useRef<FlatList<DirectMessage>>(null);
 
@@ -111,6 +121,7 @@ export default function ChatScreen() {
         }
 
         setMessages(initialMessages);
+        void chatService.getDisappearing(conversationId).then((value) => { if (active) setDisappearSeconds(value); }).catch(() => undefined);
         scrollToEnd();
 
         unsubscribe = chatService.subscribeToMessages(
@@ -143,7 +154,40 @@ export default function ChatScreen() {
     };
   }, [conversationId, scrollToEnd]);
 
+  // Mensagens temporárias somem da tela assim que vencem.
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 10000);
+    return () => clearInterval(timer);
+  }, []);
+  const visibleMessages = messages.filter((message) => !message.expires_at || new Date(message.expires_at).getTime() > nowMs);
+
   const isBlocked = blockedByMe || blockedByOther;
+
+  const handleSendSticker = useCallback(async (stickerId: string) => {
+    if (!conversationId || isBlocked || sending) return;
+    setSending(true);
+    setErrorMessage(null);
+    setPanelOpen(false);
+    try {
+      const sent = await chatService.sendMessage({ conversationId, sticker: stickerId });
+      setMessages((prev) => (prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]));
+      scrollToEnd();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Não foi possível enviar a figurinha. Aplique a migração 024.');
+    } finally {
+      setSending(false);
+    }
+  }, [conversationId, isBlocked, scrollToEnd, sending]);
+
+  const handleSetDisappearing = useCallback(async (seconds: number | null) => {
+    setTimerSheetOpen(false);
+    try {
+      await chatService.setDisappearing(conversationId, seconds);
+      setDisappearSeconds(seconds);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Não foi possível alterar as mensagens temporárias.');
+    }
+  }, [conversationId]);
 
   const handleSendText = useCallback(async () => {
     const trimmed = text.trim();
@@ -295,12 +339,25 @@ export default function ChatScreen() {
                 {otherParticipant?.display_name ?? 'Conversa'}
               </Text>
               {Boolean(otherParticipant?.username) && (
-                <Text style={styles.headerUsername} numberOfLines={1}>
-                  @{otherParticipant?.username}
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Text style={styles.headerUsername} numberOfLines={1}>
+                    @{otherParticipant?.username}
+                  </Text>
+                  {otherParticipant?.is_verified ? <VerifiedBadge size={13} /> : null}
+                </View>
               )}
             </View>
           </View>
+
+          <Pressable
+            onPress={() => setTimerSheetOpen(true)}
+            style={[styles.headerIconBtn, disappearSeconds ? styles.timerActiveBtn : null]}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Mensagens temporárias"
+          >
+            <Timer size={18} color={disappearSeconds ? colors.accentBright : colors.textSecondary} />
+          </Pressable>
 
           {otherParticipant ? (
             <Pressable
@@ -327,6 +384,13 @@ export default function ChatScreen() {
           )}
         </View>
 
+        {disappearSeconds ? (
+          <View style={styles.disappearBanner}>
+            <Timer size={13} color={colors.accentBright} />
+            <Text style={styles.disappearText}>Mensagens temporárias ligadas: somem em {disappearSeconds === 3600 ? '1 hora' : disappearSeconds === 86400 ? '24 horas' : '7 dias'}.</Text>
+          </View>
+        ) : null}
+
         {/* Mensagens */}
         <View style={styles.chatBody}>
           {Boolean(errorMessage) && (
@@ -342,7 +406,7 @@ export default function ChatScreen() {
           ) : (
             <FlatList
               ref={listRef}
-              data={messages}
+              data={visibleMessages}
               keyExtractor={(item) => item.id}
               contentContainerStyle={styles.messagesList}
               onContentSizeChange={scrollToEnd}
@@ -356,6 +420,16 @@ export default function ChatScreen() {
               }
               renderItem={({ item }) => {
                 const isMine = item.sender_id === currentUserId;
+                if (item.sticker) {
+                  return (
+                    <View style={[styles.bubbleWrapper, isMine ? styles.bubbleRight : styles.bubbleLeft]}>
+                      <View style={styles.stickerWrap}>
+                        <StickerView id={item.sticker} size={128} />
+                        <Text style={styles.stickerTime}>{formatMessageTime(item.created_at)}{item.expires_at ? ' · temporária' : ''}</Text>
+                      </View>
+                    </View>
+                  );
+                }
                 return (
                   <View
                     style={[
@@ -442,9 +516,19 @@ export default function ChatScreen() {
               <ImageIcon size={20} color={colors.accent} />
             </Pressable>
 
+            <Pressable
+              onPress={() => setPanelOpen((value) => !value)}
+              style={({ pressed }) => [styles.mediaButton, panelOpen && styles.mediaButtonOn, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel="Emojis e figurinhas"
+            >
+              <Smile size={20} color={colors.accent} />
+            </Pressable>
+
             <TextInput
               value={text}
               onChangeText={setText}
+              onFocus={() => setPanelOpen(false)}
               placeholder="Mensagem..."
               placeholderTextColor={colors.textMuted}
               style={styles.textInput}
@@ -472,12 +556,47 @@ export default function ChatScreen() {
             </Pressable>
           </View>
         )}
+
+        {panelOpen && !isBlocked ? (
+          <EmojiStickerPanel
+            onPickEmoji={(emoji) => setText((current) => current + emoji)}
+            onPickSticker={(stickerId) => void handleSendSticker(stickerId)}
+          />
+        ) : null}
       </KeyboardAvoidingView>
+
+      <Modal visible={timerSheetOpen} transparent animationType="fade" onRequestClose={() => setTimerSheetOpen(false)}>
+        <Pressable style={styles.sheetBackdrop} onPress={() => setTimerSheetOpen(false)}>
+          <Pressable style={styles.sheet} onPress={() => undefined}>
+            <Text style={styles.sheetTitle}>Mensagens temporárias</Text>
+            <Text style={styles.sheetHint}>As próximas mensagens desta conversa somem sozinhas depois do prazo escolhido. Vale para as duas pessoas.</Text>
+            {([['Desativadas', null], ['1 hora', 3600], ['24 horas', 86400], ['7 dias', 604800]] as [string, number | null][]).map(([label, value]) => (
+              <Pressable key={label} onPress={() => void handleSetDisappearing(value)} style={[styles.sheetOption, disappearSeconds === value && styles.sheetOptionActive]} accessibilityRole="button">
+                <Text style={[styles.sheetOptionText, disappearSeconds === value && styles.sheetOptionTextActive]}>{label}</Text>
+              </Pressable>
+            ))}
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  timerActiveBtn: { backgroundColor: colors.accentSoft },
+  mediaButtonOn: { backgroundColor: colors.accentSoft, borderColor: colors.accent },
+  disappearBanner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 6, backgroundColor: colors.accentSoft },
+  disappearText: { color: colors.accentBright, fontSize: typography.fontSize.xs, fontWeight: typography.fontWeight.semibold },
+  stickerWrap: { alignItems: 'center', gap: 4, marginVertical: 4 },
+  stickerTime: { color: colors.textMuted, fontSize: 11 },
+  sheetBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
+  sheet: { width: '100%', maxWidth: 360, backgroundColor: colors.surfaceElevated, borderRadius: 20, padding: spacing.lg, gap: spacing.sm },
+  sheetTitle: { color: colors.textPrimary, fontSize: typography.fontSize.lg, fontWeight: typography.fontWeight.bold },
+  sheetHint: { color: colors.textSecondary, fontSize: typography.fontSize.sm, marginBottom: spacing.xs },
+  sheetOption: { height: 46, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
+  sheetOptionActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+  sheetOptionText: { color: colors.textPrimary, fontWeight: typography.fontWeight.semibold },
+  sheetOptionTextActive: { color: colors.white },
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
