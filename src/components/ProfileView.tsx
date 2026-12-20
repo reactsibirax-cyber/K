@@ -1,4 +1,5 @@
 import { HighlightsRow } from '@/src/components/HighlightsRow';
+import { SuperfanButton } from '@/src/components/SuperfanButton';
 import { VerifiedBadge } from '@/src/components/VerifiedBadge';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -21,6 +22,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   Modal,
   Pressable,
   RefreshControl,
@@ -108,6 +110,7 @@ export function ProfileView({ userId, showBackButton = false }: ProfileViewProps
   );
   const [posts, setPosts] = useState<Post[]>([]);
   const [isFollowing, setIsFollowing] = useState(false);
+  const [hasActiveStory, setHasActiveStory] = useState(false);
   const [isMutualFollow, setIsMutualFollow] = useState(false);
   const [isBlocked, setIsBlocked] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -131,8 +134,10 @@ export function ProfileView({ userId, showBackButton = false }: ProfileViewProps
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
   const [commentsPostId, setCommentsPostId] = useState<string | null>(null);
 
-  const contentWidth = Math.min(windowWidth, layout.maxContentWidth);
-  const gridTileSize = Math.floor((contentWidth - 4) / 3);
+  const isDesktop = Platform.OS === 'web' && windowWidth >= 900;
+  const desktopShellWidth = Math.min(935, windowWidth - (windowWidth >= 1264 ? 244 : 76) - 48);
+  const contentWidth = isDesktop ? desktopShellWidth : Math.min(windowWidth, layout.maxContentWidth);
+  const gridTileSize = isDesktop ? Math.floor((desktopShellWidth - 8) / 3) : Math.floor((contentWidth - 4) / 3);
 
   const loadData = useCallback(async () => {
     if (!targetUserId) {
@@ -239,7 +244,7 @@ export function ProfileView({ userId, showBackButton = false }: ProfileViewProps
   };
 
   const handleAddCloseFriend = async () => {
-    if (!profile || !isMutualFollow || actionLoading) return;
+    if (!profile || actionLoading) return;
     setActionLoading(true);
     setActionMessage(null);
     try {
@@ -392,57 +397,75 @@ export function ProfileView({ userId, showBackButton = false }: ProfileViewProps
     setPosts((prev) => prev.filter((post) => post.id !== postId));
     setSelectedPost((prev) => prev?.id === postId ? null : prev);
   }, []);
-  const renderProfileHeader = () => {
-    if (!profile) return null;
+  // A borda da foto só aparece quando a pessoa tem story ativo (como no Instagram).
+  useEffect(() => {
+    if (!profile?.id) { setHasActiveStory(false); return; }
+    let active = true;
+    void socialService.hasActiveStories(profile.id).then((value) => { if (active) setHasActiveStory(value); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [profile?.id]);
 
-    return (
-      <View style={styles.profileInfoSection}>
-        <View style={styles.topRow}>
-          <Avatar
-            uri={profile.avatar_url}
-            name={profile.display_name ?? profile.username}
-            size={layout.avatarSize.xl}
-            ring="gradient"
-          />
+  const openProfileStories = () => {
+    if (!profile || !hasActiveStory) return;
+    router.push({ pathname: '/story-viewer', params: { userId: profile.id } });
+  };
 
-          <View style={styles.statsRow}>
-            <View style={styles.statItem}>
-              <Text style={styles.statValue}>{posts.length || profile.posts_count}</Text>
-              <Text style={styles.statLabel}>Posts</Text>
-            </View>
-            <View style={styles.statItem}>
-              <Text style={styles.statValue}>{profile.followers_count}</Text>
-              <Text style={styles.statLabel}>Seguidores</Text>
-            </View>
-            <View style={styles.statItem}>
-              <Text style={styles.statValue}>{profile.following_count}</Text>
-              <Text style={styles.statLabel}>Seguindo</Text>
-            </View>
-          </View>
-        </View>
+  const renderAvatar = (size: number) => (
+    <Pressable onPress={openProfileStories} disabled={!hasActiveStory} accessibilityRole={hasActiveStory ? 'button' : undefined} accessibilityLabel={hasActiveStory ? 'Ver stories' : undefined}>
+      <Avatar uri={profile?.avatar_url} name={profile?.display_name ?? profile?.username} size={size} ring={hasActiveStory ? 'gradient' : 'none'} />
+    </Pressable>
+  );
 
-        <View style={styles.bioBlock}>
-          <View style={styles.displayNameRow}>
-            <Text style={styles.displayName}>{profile.display_name}</Text>
-          </View>
-          <View style={styles.displayNameRow}>
-            <Text style={styles.handleText}>@{profile.username}</Text>
-            {profile.is_verified ? <VerifiedBadge size={16} /> : null}
-          </View>
-          {profile.bio ? <Text style={styles.bioText}>{profile.bio}</Text> : null}
-          {profile.website ? (
-            <View style={styles.websiteRow}>
-              <LinkIcon size={13} color={colors.accent} />
-              <Text style={styles.websiteText}>{profile.website}</Text>
-            </View>
-          ) : null}
-        </View>
+  const renderMenu = (variant: 'chevron' | 'dots') => isOwnProfile ? (
+    <ProfileActionMenu
+      variant={variant}
+      onBlock={handleBlockToggle}
+      onRequestVerification={() => router.push('/verification-request' as never)}
+      isOwnProfile
+      isVerified={Boolean(profile?.is_verified)}
+      following={false}
+      mutualFollow={false}
+      reportBackendReady={true}
+      closeFriendsMutualFollowPolicyReady={true}
+    />
+  ) : !isBlocked ? (
+    <ProfileActionMenu
+      variant={variant}
+      onBlock={handleBlockToggle}
+      onReport={() => setReportModalVisible(true)}
+      onAddCloseFriend={handleAddCloseFriend}
+      onUnfollow={() => { void handleFollowToggle(); }}
+      following={isFollowing}
+      mutualFollow={isMutualFollow}
+      reportBackendReady={true}
+      closeFriendsMutualFollowPolicyReady={true}
+    />
+  ) : null;
 
-        <HighlightsRow userId={profile.id} />
+  /** Botões do desktop: mesma altura, fonte e proporção do Instagram (Seguir | Enviar mensagem). */
+  const renderDesktopButtons = () => isOwnProfile ? (
+    <View style={styles.dBtnRow}>
+      <Pressable onPress={openEditModal} style={({ pressed }) => [styles.dBtn, styles.dBtnSecondary, { flex: 1 }, pressed && { opacity: 0.8 }]} accessibilityRole="button">
+        <Text style={styles.dBtnText}>Editar perfil</Text>
+      </Pressable>
+      <Pressable onPress={() => router.push('/superfan' as never)} style={({ pressed }) => [styles.dBtn, styles.dBtnSecondary, { flex: 1 }, pressed && { opacity: 0.8 }]} accessibilityRole="button">
+        <Text style={styles.dBtnText}>Assinatura Superfã</Text>
+      </Pressable>
+    </View>
+  ) : (
+    <View style={styles.dBtnRow}>
+      <Pressable onPress={handleFollowToggle} disabled={actionLoading} style={({ pressed }) => [styles.dBtn, isFollowing ? styles.dBtnSecondary : styles.dBtnPrimary, { flex: 1 }, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+        <Text style={styles.dBtnText}>{isFollowing ? 'Seguindo' : 'Seguir'}</Text>
+      </Pressable>
+      <Pressable onPress={handleOpenDirect} disabled={actionLoading} style={({ pressed }) => [styles.dBtn, styles.dBtnSecondary, { flex: 1.2 }, pressed && { opacity: 0.8 }]} accessibilityRole="button">
+        <Text style={styles.dBtnText}>Enviar mensagem</Text>
+      </Pressable>
+    </View>
+  );
 
-        {/* Botões de Ação */}
-        {isOwnProfile ? (
-          <View style={styles.actionsRow}>
+  const renderActions = (desktop: boolean) => (
+isOwnProfile ? (
+          <View style={[styles.actionsRow, desktop && styles.actionsRowDesktop]}>
             <Pressable
               onPress={openEditModal}
               style={({ pressed }) => [styles.secondaryBtn, pressed && { opacity: 0.8 }]}
@@ -462,7 +485,7 @@ export function ProfileView({ userId, showBackButton = false }: ProfileViewProps
             />
           </View>
         ) : (
-          <View style={styles.actionsRow}>
+          <View style={[styles.actionsRow, desktop && styles.actionsRowDesktop]}>
             <Pressable
               onPress={handleFollowToggle}
               disabled={actionLoading}
@@ -505,7 +528,95 @@ export function ProfileView({ userId, showBackButton = false }: ProfileViewProps
               <Text style={styles.secondaryBtnText}>Direct</Text>
             </Pressable>
           </View>
-        )}
+        )
+  );
+
+  /** Perfil no computador, igual ao Instagram web: foto à esquerda; usuário, nome, números e bio à direita; botões embaixo. */
+  const renderDesktopHeader = () => {
+    if (!profile) return null;
+    return (
+      <View style={styles.dSection}>
+        <View style={styles.dTop}>
+          <View style={styles.dAvatarCol}>{renderAvatar(150)}</View>
+          <View style={styles.dInfoCol}>
+            <View style={styles.dUserRow}>
+              <Text style={styles.dUsername} numberOfLines={1}>{profile.username}</Text>
+              {profile.is_verified ? <VerifiedBadge size={18} /> : null}
+              {renderMenu('dots')}
+              {isOwnProfile ? <AccountSettingsButton /> : null}
+            </View>
+            <Text style={styles.dName}>{profile.display_name}</Text>
+            <View style={styles.dStats}>
+              <Text style={styles.dStat}><Text style={styles.dStatNum}>{posts.length || profile.posts_count}</Text> posts</Text>
+              <Text style={styles.dStat}><Text style={styles.dStatNum}>{profile.followers_count}</Text> seguidores</Text>
+              <Text style={styles.dStat}><Text style={styles.dStatNum}>{profile.following_count}</Text> seguindo</Text>
+            </View>
+            {profile.bio ? <Text style={styles.dBio}>{profile.bio}</Text> : null}
+            {profile.website ? (
+              <View style={styles.websiteRow}>
+                <LinkIcon size={13} color={colors.textPrimary} />
+                <Text style={styles.dLink}>{profile.website}</Text>
+              </View>
+            ) : null}
+          </View>
+        </View>
+        {renderDesktopButtons()}
+        {actionMessage ? <Text accessibilityRole="alert" style={actionMessage.isError ? styles.errorText : styles.successText}>{actionMessage.text}</Text> : null}
+        {isOwnProfile ? null : <SuperfanButton userId={profile.id} isOwn={false} />}
+        <HighlightsRow userId={profile.id} />
+        <View style={styles.dTabs}>
+          <View style={styles.dTab}>
+            <Grid3X3 size={12} color={colors.textPrimary} />
+            <Text style={styles.dTabText}>PUBLICAÇÕES</Text>
+          </View>
+        </View>
+      </View>
+    );
+  };
+
+  const renderProfileHeader = () => {
+    if (!profile) return null;
+
+    if (isDesktop) return renderDesktopHeader();
+
+    return (
+      <View style={styles.profileInfoSection}>
+        <View style={styles.topRow}>
+          {renderAvatar(layout.avatarSize.xl)}
+
+          <View style={styles.statsRow}>
+            <View style={styles.statItem}>
+              <Text style={styles.statValue}>{posts.length || profile.posts_count}</Text>
+              <Text style={styles.statLabel}>Posts</Text>
+            </View>
+            <View style={styles.statItem}>
+              <Text style={styles.statValue}>{profile.followers_count}</Text>
+              <Text style={styles.statLabel}>Seguidores</Text>
+            </View>
+            <View style={styles.statItem}>
+              <Text style={styles.statValue}>{profile.following_count}</Text>
+              <Text style={styles.statLabel}>Seguindo</Text>
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.bioBlock}>
+          <View style={styles.displayNameRow}>
+            <Text style={styles.displayName}>{profile.display_name}</Text>
+          </View>
+          {profile.bio ? <Text style={styles.bioText}>{profile.bio}</Text> : null}
+          {profile.website ? (
+            <View style={styles.websiteRow}>
+              <LinkIcon size={13} color={colors.accent} />
+              <Text style={styles.websiteText}>{profile.website}</Text>
+            </View>
+          ) : null}
+        </View>
+
+        <SuperfanButton userId={profile.id} isOwn={isOwnProfile} />
+        <HighlightsRow userId={profile.id} />
+
+        {renderActions(false)}
         {actionMessage ? <Text accessibilityRole="alert" style={actionMessage.isError ? styles.errorText : styles.successText}>{actionMessage.text}</Text> : null}
 
         <View style={styles.gridHeader}>
@@ -518,9 +629,9 @@ export function ProfileView({ userId, showBackButton = false }: ProfileViewProps
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <View style={styles.centeredShell}>
+      <View style={[styles.centeredShell, isDesktop && { maxWidth: 935, paddingTop: spacing.xl }]}>
         {/* Header Superior */}
-        <View style={styles.header}>
+        {isDesktop ? null : <View style={styles.header}>
           <View style={styles.headerLeft}>
             {showBackButton ? (
               <Pressable onPress={() => router.back()} hitSlop={8} style={styles.iconBtn}>
@@ -530,6 +641,7 @@ export function ProfileView({ userId, showBackButton = false }: ProfileViewProps
             <Text style={styles.headerUsername} numberOfLines={1}>
               @{profile?.username ?? 'perfil'}
             </Text>
+            {profile?.is_verified ? <VerifiedBadge size={16} /> : null}
           </View>
 
           <View style={styles.headerRight}>
@@ -539,7 +651,7 @@ export function ProfileView({ userId, showBackButton = false }: ProfileViewProps
               </Pressable>
             ) : null}
           </View>
-        </View>
+        </View>}
 
         {loading ? (
           <View style={styles.centerBox}>
@@ -567,7 +679,7 @@ export function ProfileView({ userId, showBackButton = false }: ProfileViewProps
             keyExtractor={(item) => item.id}
             numColumns={3}
             ListHeaderComponent={renderProfileHeader}
-            columnWrapperStyle={styles.gridRow}
+            columnWrapperStyle={[styles.gridRow, isDesktop && { gap: 4, marginBottom: 4 }]}
             refreshControl={
               <RefreshControl
                 refreshing={refreshing}
@@ -645,7 +757,7 @@ export function ProfileView({ userId, showBackButton = false }: ProfileViewProps
                   uri={editAvatarUri}
                   name={editName || editUsername}
                   size={layout.avatarSize.lg}
-                  ring="gradient"
+                  ring="none"
                 />
                 <Text style={styles.changeAvatarText}>Alterar foto de perfil</Text>
               </Pressable>
@@ -770,6 +882,27 @@ export function ProfileView({ userId, showBackButton = false }: ProfileViewProps
 }
 
 const styles = StyleSheet.create({
+  actionsRowDesktop: { alignSelf: 'flex-start', paddingHorizontal: 0, paddingVertical: 0, marginTop: 0, gap: 8, flex: 0 },
+  dSection: { paddingBottom: spacing.sm },
+  dTop: { flexDirection: 'row', gap: 72, paddingHorizontal: spacing.xl, paddingTop: spacing.lg, paddingBottom: spacing.lg },
+  dAvatarCol: { width: 150, alignItems: 'center' },
+  dInfoCol: { flex: 1, gap: 10 },
+  dUserRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  dUsername: { color: colors.textPrimary, fontSize: 20, lineHeight: 24, fontWeight: '600', maxWidth: 300 },
+  dName: { color: colors.textPrimary, fontSize: 14, lineHeight: 18 },
+  dStats: { flexDirection: 'row', gap: 40 },
+  dStat: { color: colors.textPrimary, fontSize: 16, lineHeight: 20 },
+  dStatNum: { fontWeight: '600' },
+  dBio: { color: colors.textPrimary, fontSize: 14, lineHeight: 18 },
+  dLink: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
+  dBtnRow: { flexDirection: 'row', gap: 8, paddingHorizontal: spacing.xl, paddingBottom: spacing.lg },
+  dBtn: { height: 38, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  dBtnPrimary: { backgroundColor: colors.accent },
+  dBtnSecondary: { backgroundColor: '#25252B' },
+  dBtnText: { color: colors.white, fontSize: 14, fontWeight: '600' },
+  dTabs: { borderTopWidth: 1, borderTopColor: colors.borderSubtle, alignItems: 'center', marginTop: spacing.sm },
+  dTab: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 14, borderTopWidth: 1, borderTopColor: colors.white, marginTop: -1 },
+  dTabText: { color: colors.textPrimary, fontSize: 12, fontWeight: '600', letterSpacing: 1 },
   handleText: { color: colors.textSecondary, fontSize: typography.fontSize.sm, fontWeight: typography.fontWeight.semibold },
   safeArea: {
     flex: 1,

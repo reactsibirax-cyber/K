@@ -1,4 +1,7 @@
 import { MentionText } from '@/src/components/MentionText';
+import { SuperfanBadge } from '@/src/components/SuperfanBadge';
+import { superfanService } from '@/src/services/superfanService';
+import { supabase } from '@/src/lib/supabase';
 import { VerifiedBadge } from '@/src/components/VerifiedBadge';
 import { Send, X } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -48,6 +51,7 @@ export function CommentsModal({
   onCommentAdded,
 }: CommentsModalProps) {
   const [comments, setComments] = useState<Comment[]>([]);
+  const [superfanIds, setSuperfanIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [text, setText] = useState('');
@@ -59,6 +63,15 @@ export function CommentsModal({
     try {
       const data = await feedService.getComments(targetPostId);
       setComments(data);
+      // Marca quem é Superfã do dono do post.
+      try {
+        const { data: post } = await supabase.from('posts').select('user_id').eq('id', targetPostId).maybeSingle();
+        const creatorId = post?.user_id as string | undefined;
+        const fanIds = Array.from(new Set(data.map((comment) => comment.user_id).filter((id): id is string => Boolean(id))));
+        setSuperfanIds(creatorId ? await superfanService.activeFanIds(creatorId, fanIds) : new Set());
+      } catch {
+        setSuperfanIds(new Set());
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao carregar comentários.');
     } finally {
@@ -170,6 +183,7 @@ export function CommentsModal({
                           @{item.author?.username ?? 'usuario'}
                         </Text>
                         {item.author?.is_verified ? <VerifiedBadge size={13} /> : null}
+                        {superfanIds.has(item.user_id) ? <SuperfanBadge /> : null}
                         <Text style={styles.timeText}>{formatTimeAgo(item.created_at)}</Text>
                       </View>
                       <Text style={styles.commentText}><MentionText text={item.content} /></Text>

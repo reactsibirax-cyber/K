@@ -1,2 +1,7 @@
 [functions.verification-document-cleanup]
 verify_jwt = false
+
+# A Paradise chama este endereço sem login do Supabase; a função valida um token próprio
+# e confirma cada pagamento direto na API da Paradise antes de liberar o Superfã.
+[functions.paradise-webhook]
+verify_jwt = false

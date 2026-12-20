@@ -115,6 +115,7 @@ function RootNavigator() {
       <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="radar" options={{ headerShown: false }} />
+      <Stack.Screen name="superfan" options={{ headerShown: false, animation: 'fade_from_bottom' }} />
       <Stack.Screen name="highlight-viewer" options={{ headerShown: false, animation: 'fade' }} />
       <Stack.Screen name="communities" options={{ headerShown: false }} />
       <Stack.Screen name="community-admin" options={{ headerShown: false }} />

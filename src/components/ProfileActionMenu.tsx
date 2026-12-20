@@ -1,4 +1,4 @@
-import { BadgeCheck, ChevronDown, Flag, UserMinus, UserRoundX, UsersRound } from 'lucide-react-native';
+import { BadgeCheck, ChevronDown, Flag, MoreHorizontal, UserMinus, UserRoundX, UsersRound } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, radius, spacing, typography } from '@/src/theme/tokens';
@@ -15,6 +15,8 @@ interface Props {
   mutualFollow: boolean;
   reportBackendReady: boolean;
   closeFriendsMutualFollowPolicyReady: boolean;
+  /** 'chevron' (celular) ou 'dots' (três pontinhos, desktop). */
+  variant?: 'chevron' | 'dots';
 }
 
 /** Actions for a profile; Close Friends is only offered after a mutual follow. */
@@ -30,10 +32,12 @@ export function ProfileActionMenu({
   mutualFollow,
   reportBackendReady,
   closeFriendsMutualFollowPolicyReady,
+  variant = 'chevron',
 }: Props) {
   const [open, setOpen] = useState(false);
   const reportDisabled = !reportBackendReady || !onReport;
-  const canAddCloseFriend = !isOwnProfile && following && mutualFollow && closeFriendsMutualFollowPolicyReady && Boolean(onAddCloseFriend);
+  // Melhores Amigos: qualquer pessoa pode ser adicionada manualmente, sem seguir de volta.
+  const canAddCloseFriend = !isOwnProfile && closeFriendsMutualFollowPolicyReady && Boolean(onAddCloseFriend);
   const requestVerification = isOwnProfile && !isVerified && Boolean(onRequestVerification);
 
   const runAction = (action?: () => void) => {
@@ -43,8 +47,8 @@ export function ProfileActionMenu({
 
   return (
     <View>
-      <Pressable accessibilityRole="button" accessibilityLabel="Mais ações do perfil" accessibilityState={{ expanded: open }} onPress={() => setOpen(true)} style={styles.trigger}>
-        <ChevronDown size={17} color={colors.textPrimary} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Mais ações do perfil" accessibilityState={{ expanded: open }} onPress={() => setOpen(true)} style={variant === 'dots' ? styles.triggerDots : styles.trigger}>
+        {variant === 'dots' ? <MoreHorizontal size={22} color={colors.textPrimary} /> : <ChevronDown size={17} color={colors.textPrimary} />}
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <View style={styles.overlay}>
@@ -84,6 +88,7 @@ export function ProfileActionMenu({
 
 const styles = StyleSheet.create({
   trigger: { minWidth: 38, minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: colors.surfaceElevated },
+  triggerDots: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   overlay: { flex: 1, paddingTop: 88, paddingHorizontal: spacing.md, alignItems: 'flex-end', justifyContent: 'flex-start', backgroundColor: 'rgba(0,0,0,0.45)' },
   menu: { width: '100%', maxWidth: 320, paddingVertical: spacing.xs, backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: 1, borderRadius: radius.md, shadowColor: colors.black, shadowOpacity: 0.35, shadowRadius: 12, elevation: 8 },
   item: { minHeight: 48, paddingHorizontal: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

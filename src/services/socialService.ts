@@ -439,6 +439,18 @@ export const socialService = {
     }
   },
 
+  /** A pessoa tem pelo menos um story ativo (que eu posso ver)? Usado para a borda da foto do perfil. */
+  async hasActiveStories(userId: string): Promise<boolean> {
+    if (!isSupabaseConfigured) return demoStories.some((story) => story.user_id === userId);
+    const { count, error } = await supabase
+      .from('stories')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', userId)
+      .gt('expires_at', new Date().toISOString());
+    if (error) return false;
+    return (count ?? 0) > 0;
+  },
+
   async markStoryViewed(storyId: string): Promise<void> {
     if (!isSupabaseConfigured) {
       demoViewedStoryIds.add(storyId);
